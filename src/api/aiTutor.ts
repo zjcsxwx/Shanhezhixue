@@ -1,4 +1,4 @@
-// 1. 确保这里依然是你硅基流动的 API Key
+// 只需要填 1 个硅基流动的 API Key 即可！
 const SK_KEY = 'sk-ceuivauwaibnzqstecufjgehuupsdevqimmfleygbqshfoph'; 
 const API_URL = 'https://api.siliconflow.cn/v1/chat/completions';
 
@@ -6,42 +6,46 @@ interface AITutorRequest {
   transcript: string;
   topic: string;
   language: 'zh' | 'en';
-  persona: 'strict' | 'curious' | 'challenger'; // 新增：AI人设
-  knowledgeBase: string; // 新增：专属知识库
+  personas: string[];
+  knowledgeBase: string;
 }
 
-export const getAITutorQuestion = async ({ transcript, topic, language, persona, knowledgeBase }: AITutorRequest) => {
+export const getAITutorQuestion = async ({ transcript, topic, language, personas, knowledgeBase }: AITutorRequest) => {
   if (SK_KEY.includes('在这里填入') || SK_KEY.length < 10) {
-    console.error("🚨 缺少 API Key！");
-    return { question: null };
+    console.error("🚨 缺少 API Key");
+    return { questions: [] };
   }
 
   try {
-    // 1. 构建人设引擎 Prompt
-    let personaPrompt = '';
-    if (persona === 'strict') {
-      personaPrompt = language === 'zh'
-        ? `你是一名严苛且一丝不苟的大学教授，正在听学生讲解【${topic}】。如果逻辑完美回复"PERFECT"，否则提出一个极其简短、直击要害的纠错问题。`
-        : `You are a strict, meticulous professor listening to a student explain [${topic}]. If perfect reply "PERFECT", else ask a sharp, short correcting question.`;
-    } else if (persona === 'curious') {
-      personaPrompt = language === 'zh'
-        ? `你是一名非常好奇的初学者小白，正在听老师讲解【${topic}】。如果你听懂了回复"PERFECT"。如果太抽象，提出一个非常基础、简短的问题（比如要求举个生活中的例子）。`
-        : `You are a curious beginner learning about [${topic}]. If understood reply "PERFECT", else ask a very basic, short question asking for a real-world example.`;
-    } else {
-      personaPrompt = language === 'zh'
-        ? `你是一个喜欢抬杠、极度挑剔的辩论刺客。如果你找不出任何破绽，极不情愿地回复"PERFECT"。否则提出一个刁钻、极其简短的反问来挑战讲授者的逻辑。`
-        : `You are an aggressive, critical debater. If absolutely no flaws, reply "PERFECT", else ask a tricky, short challenging question to test the logic.`;
-    }
-
-    // 2. 构建知识库限制 Prompt (RAG 核心)
+    const personasStr = personas.join(', ');
+    
     let kbPrompt = '';
     if (knowledgeBase.trim()) {
       kbPrompt = language === 'zh'
-        ? `\n\n【最高指令：你的判断和提问必须严格基于以下提供的知识库资料。严禁脱离资料自由发挥或捏造事实】：\n"""\n${knowledgeBase.substring(0, 2000)}\n"""`
-        : `\n\n[SUPREME DIRECTIVE: Your evaluation MUST be strictly based on the following Knowledge Base. DO NOT hallucinate]:\n"""\n${knowledgeBase.substring(0, 2000)}\n"""`;
+        ? `\n\n【专属教材限制】：请结合以下资料进行提问：\n"""\n${knowledgeBase.substring(0, 1500)}\n"""`
+        : `\n\n[Knowledge Base]:\n"""\n${knowledgeBase.substring(0, 1500)}\n"""`;
     }
 
-    const sysPrompt = `${personaPrompt}${kbPrompt}\n\n规则约束：你的追问必须小于20个汉字/15 words。绝对不要包含任何问候语、解释或提示词本身。直接输出结果。`;
+    const sysPrompt = language === 'zh'
+      ? `你现在是“山河大学”虚拟课堂的场控中枢。当前课堂上激活的听众有：[${personasStr}]。
+请根据老师刚才的讲解内容，分别以这些角色的身份和视角进行思考。
+
+【角色行为指南】：
+- xiaoshan（小山）：基础薄弱但渴望知识的乡村儿童。如果讲解抽象晦涩，请极其礼貌地请求老师用生活事物打个比方。如果讲得通俗，回复 "PERFECT"。
+- lihua（李华）：逻辑严密的高三理科生。专注寻找讲解中的逻辑断层、未解释的前提或探讨极端边缘条件。如果推导完美，回复 "PERFECT"。
+- liping（莉萍）：充满社会关怀的文科大学生。探讨该知识在真实社会中的落地价值或对普通人的帮助。如果极具启发，回复 "PERFECT"。
+
+${kbPrompt}
+
+【最高输出指令】：
+你必须且只能输出一个合法的 JSON 数组。每个问题必须是一句完整的话，且少于30个字。
+输出格式必须如下（不要有任何多余文字）：
+[
+  { "persona": "xiaoshan", "question": "老师，这个原理能用来解释水往低处流吗？" },
+  { "persona": "lihua", "question": "PERFECT" }
+]`
+      : `You are the Virtual Classroom Engine. Active audiences: [${personasStr}]. Output a strictly valid JSON array containing responses from each active persona based on the [${topic}] explanation. 
+xiaoshan asks basic analogies; lihua asks logical edge cases; liping asks social impact. Reply "PERFECT" if no question is needed. Max 30 words per question. Output ONLY JSON.`;
 
     const response = await fetch(API_URL, {
       method: 'POST',
@@ -51,37 +55,46 @@ export const getAITutorQuestion = async ({ transcript, topic, language, persona,
       },
       body: JSON.stringify({
         model: "deepseek-ai/DeepSeek-V3",
-        temperature: persona === 'curious' ? 0.4 : 0.1, // 小白人设稍微活泼一点
-        max_tokens: 50,
+        temperature: 0.3,
+        max_tokens: 600, // 🚨 扩大输出容量，防止3个人提问时 JSON 被截断
         messages: [
           { role: "system", content: sysPrompt },
-          { role: "user", content: language === 'zh' ? `学生讲解内容："${transcript}"` : `Student's explanation: "${transcript}"` }
+          { role: "user", content: language === 'zh' ? `老师当前的讲解是："${transcript}"` : `Teacher's explanation: "${transcript}"` }
         ]
       })
     });
 
-    if (!response.ok) {
-      return { question: null };
-    }
+    if (!response.ok) return { questions: [] };
 
     const data = await response.json();
-    let question = data.choices[0].message.content.trim();
+    let content = data.choices[0].message.content.trim();
 
-    if (question.startsWith('"') && question.endsWith('"')) {
-      question = question.substring(1, question.length - 1);
+    // 🚨 终极防暴走剥离引擎：精准提取第一对 [ 和 最后一个 ] 之间的所有内容
+    const startIndex = content.indexOf('[');
+    const endIndex = content.lastIndexOf(']');
+
+    if (startIndex !== -1 && endIndex !== -1 && endIndex >= startIndex) {
+      const pureJsonString = content.substring(startIndex, endIndex + 1);
+      
+      try {
+        const parsed = JSON.parse(pureJsonString);
+        if (Array.isArray(parsed)) {
+          // 过滤掉判定为完美（无需提问）的回答
+          const validQuestions = parsed.filter(
+            (item: any) => item.question && !item.question.includes('PERFECT') && item.question.length > 2
+          );
+          return { questions: validQuestions };
+        }
+      } catch (parseError) {
+        console.error("🚨 强力提取后依然 JSON 解析失败:", parseError, pureJsonString);
+      }
+    } else {
+      console.warn("🚨 AI 完全没有返回 JSON 数组:", content);
     }
 
-    if (
-      question.includes('PERFECT') || 
-      question.includes('你是一名') || 
-      question.includes('You are') ||
-      question.length > 80 
-    ) {
-      return { question: null };
-    }
-
-    return { question };
+    return { questions: [] };
   } catch (error) {
-    return { question: null }; 
+    console.error("🚨 网络或执行异常:", error);
+    return { questions: [] }; 
   }
 };

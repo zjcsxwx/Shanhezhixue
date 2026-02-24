@@ -1,27 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import AuthPage from '../components/AuthPage';
-import { 
-  ArrowLeft, 
-  Play, 
-  MessageCircle, 
-  Heart, 
-  Loader2, 
-  Lock, 
-  Unlock, 
-  FileText, 
-  User, 
-  Send, 
-  PlayCircle 
-} from 'lucide-react';
+import { ArrowLeft, MessageCircle, Heart, Loader2, Lock, Unlock, FileText, User, Send, PlayCircle } from 'lucide-react';
 
+// 🚨 统一的专业教育标签替换
 const getPersonaLabel = (id: string, lang: 'zh' | 'en') => {
-  if (!id) return lang === 'zh' ? 'AI 导师' : 'AI Tutor';
-  if (id === 'strict') return lang === 'zh' ? '🧐 严苛教授' : '🧐 Strict Prof';
-  if (id === 'curious') return lang === 'zh' ? '🥺 好奇小白' : '🥺 Beginner';
-  return lang === 'zh' ? '😈 抬杠刺客' : '😈 Challenger';
+  if (id === 'xiaoshan') return lang === 'zh' ? '🌱 小山 (基础)' : '🌱 Xiaoshan';
+  if (id === 'lihua') return lang === 'zh' ? '📚 李华 (逻辑)' : '📚 Li Hua';
+  if (id === 'liping') return lang === 'zh' ? '☕ 莉萍 (人文)' : '☕ Liping';
+  return lang === 'zh' ? '👨‍🎓 课堂听众' : '👨‍🎓 Student';
 };
 
 export default function WatchPage() {
@@ -31,17 +20,14 @@ export default function WatchPage() {
   const [videoData, setVideoData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   
-  // 交互状态
   const [hasLiked, setHasLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
   
-  // 评论状态
   const [comments, setComments] = useState<any[]>([]);
   const [commentInput, setCommentInput] = useState('');
   const [isCommenting, setIsCommenting] = useState(false);
 
-  // 弹窗与解锁状态
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
 
@@ -183,7 +169,6 @@ export default function WatchPage() {
 
   return (
     <div className="min-h-screen bg-gray-950 text-white flex flex-col relative">
-      {/* 顶部导航 */}
       <header className="px-8 py-4 border-b border-gray-800/50 flex items-center justify-between bg-gray-900/50 sticky top-0 z-10 backdrop-blur-md">
         <button 
           onClick={() => navigate('home')} 
@@ -196,10 +181,7 @@ export default function WatchPage() {
 
       <div className="max-w-6xl mx-auto w-full p-6 grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
         
-        {/* 左侧：播放器与交互区 */}
         <div className="lg:col-span-2 space-y-6">
-          
-          {/* 视频播放器区块 */}
           <div className="bg-gray-900 rounded-2xl overflow-hidden border border-gray-800 shadow-2xl relative">
             {videoData.is_paid && (
               <div className="absolute top-4 right-4 z-20 bg-amber-500 text-black text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1 shadow-lg">
@@ -244,7 +226,6 @@ export default function WatchPage() {
             </div>
           </div>
 
-          {/* 视频信息区块 */}
           <div className="bg-gray-900 rounded-2xl p-6 border border-gray-800">
             <h1 className="text-2xl font-bold text-white mb-4">{videoData.topic}</h1>
             
@@ -278,7 +259,6 @@ export default function WatchPage() {
               </button>
             </div>
 
-            {/* 字幕区块 */}
             <div className="space-y-4">
               <h3 className="text-lg font-bold flex items-center gap-2">
                 <FileText className="w-5 h-5 text-teal-400" /> 
@@ -297,10 +277,7 @@ export default function WatchPage() {
           </div>
         </div>
 
-        {/* 右侧：AI 互动记录与评论区 */}
         <div className="space-y-6 flex flex-col h-full">
-          
-          {/* AI 拷问记录区块 */}
           <div className="bg-gray-900 rounded-2xl overflow-hidden border border-gray-800 shadow-xl flex-shrink-0 h-[300px] flex flex-col">
             <div className="p-4 border-b border-gray-800 flex items-center gap-2 bg-gray-900/80">
               <MessageCircle className="w-5 h-5 text-amber-400" />
@@ -338,7 +315,6 @@ export default function WatchPage() {
             </div>
           </div>
 
-          {/* 社区评论区区块 */}
           <div className="bg-gray-900 rounded-2xl border border-gray-800 flex-1 flex flex-col min-h-[300px] overflow-hidden">
             <div className="p-4 border-b border-gray-800 bg-gray-900/80">
               <h2 className="text-white font-semibold flex items-center gap-2">
@@ -374,7 +350,6 @@ export default function WatchPage() {
               )}
             </div>
 
-            {/* 输入框区块 */}
             <div className="p-4 border-t border-gray-800 bg-gray-900 relative">
               {!user && (
                 <div 
