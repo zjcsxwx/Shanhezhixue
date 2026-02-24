@@ -1,12 +1,11 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Mic, MicOff, Square, Circle, Brain, Volume2, AlertCircle, Loader2, Upload, UserCog } from 'lucide-react';
+import { Mic, MicOff, Square, Circle, Brain, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock } from 'lucide-react';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSession } from '../context/SessionContext';
 import { calculateScore } from '../lib/aiQuestions';
 import { supabase } from '../lib/supabase';
 import { getAITutorQuestion } from '../api/aiTutor';
-import type { AIInteraction } from '../types';
 import AuthPage from './AuthPage';
 import { useAuth } from '../context/AuthContext';
 
@@ -28,8 +27,10 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [pendingPublishData, setPendingPublishData] = useState<{ blob: Blob, duration: number } | null>(null);
 
-  // 🚨 新增：AI人设与知识库状态
-  const [persona, setPersona] = useState<'strict' | 'curious' | 'challenger'>('strict');
+  const [isPro, setIsPro] = useState(user?.user_metadata?.is_pro || false);
+  const [showProModal, setShowProModal] = useState(false);
+
+  const [selectedPersonas, setSelectedPersonas] = useState<string[]>(['strict']);
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [kbFileName, setKbFileName] = useState('');
 
@@ -45,9 +46,9 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<BlobPart[]>([]);
 
-  const [aiInteractions, setAIInteractions] = useState<AIInteraction[]>([]);
+  const [aiInteractions, setAIInteractions] = useState<any[]>([]);
   const [isAISpeaking, setIsAISpeaking] = useState(false);
-  const [currentAIQuestion, setCurrentAIQuestion] = useState('');
+  const [currentSpeakingPersona, setCurrentSpeakingPersona] = useState('strict');
 
   const {
     transcript,
@@ -59,7 +60,35 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     resetTranscript,
   } = useSpeechRecognition({ isRecordingRef, language });
 
-  // 🚨 新增：解析本地 TXT 文本文件为知识库
+  const togglePersona = (personaId: string) => {
+    if (selectedPersonas.includes(personaId)) {
+      if (selectedPersonas.length === 1) return;
+      setSelectedPersonas(selectedPersonas.filter(p => p !== personaId));
+    } else {
+      if (!isPro && selectedPersonas.length >= 1) {
+        setShowProModal(true);
+        return;
+      }
+      setSelectedPersonas([...selectedPersonas, personaId]);
+    }
+  };
+
+  const handleUpgradePro = async () => {
+    if (!user) {
+      setShowProModal(false);
+      setShowAuthModal(true);
+      return;
+    }
+    try {
+      await supabase.auth.updateUser({ data: { is_pro: true } });
+      setIsPro(true);
+      setShowProModal(false);
+      alert(language === 'zh' ? '支付成功！您已解锁多人设 AI 矩阵！' : 'Payment successful! AI Matrix unlocked!');
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -68,30 +97,35 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     reader.onload = (event) => {
       if (event.target?.result) {
         setKnowledgeBase(event.target.result as string);
-        alert(language === 'zh' ? `知识库 [${file.name}] 加载成功！AI 将严格受此限制。` : 'Knowledge base loaded!');
+        alert(language === 'zh' ? `知识库 [${file.name}] 加载成功！` : 'Knowledge base loaded!');
       }
     };
     reader.readAsText(file);
   };
 
-  const getVoiceSettings = () => {
+  const getVoiceSettings = (personaId: string) => {
     let rate = 0.95, pitch = 1.1;
-    if (persona === 'strict') { rate = 0.85; pitch = 0.9; } // 教授：语速慢，低沉
-    else if (persona === 'curious') { rate = 1.15; pitch = 1.4; } // 小白：语速快，调子高
-    else if (persona === 'challenger') { rate = 1.05; pitch = 0.7; } // 刺客：语速适中，极其低沉
+    if (personaId === 'strict') { rate = 0.85; pitch = 0.9; } 
+    else if (personaId === 'curious') { rate = 1.15; pitch = 1.4; } 
+    else if (personaId === 'challenger') { rate = 1.05; pitch = 0.7; } 
     return { rate, pitch };
+  };
+
+  const getPersonaLabel = (id: string) => {
+    if (id === 'strict') return language === 'zh' ? '🧐 严苛教授' : '🧐 Strict Prof';
+    if (id === 'curious') return language === 'zh' ? '🥺 好奇小白' : '🥺 Beginner';
+    return language === 'zh' ? '😈 抬杠刺客' : '😈 Challenger';
   };
 
   const speakIntro = useCallback((topicName: string) => {
     if (!('speechSynthesis' in window) || introSpoken) return;
     const introText = language === 'zh' 
-      ? `我准备好学习关于${topicName}的知识了。请开始讲课吧！`
-      : `I'm ready to learn about ${topicName}. Please start teaching me!`;
+      ? `我们准备好听你讲解${topicName}了。请开始吧！`
+      : `We are ready to learn about ${topicName}. Please start!`;
 
     const utterance = new SpeechSynthesisUtterance(introText);
-    const { rate, pitch } = getVoiceSettings();
-    utterance.rate = rate;
-    utterance.pitch = pitch;
+    utterance.rate = 0.95;
+    utterance.pitch = 1.1;
     utterance.lang = language === 'zh' ? 'zh-CN' : 'en-US';
     
     const voices = window.speechSynthesis.getVoices();
@@ -102,7 +136,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     
     window.speechSynthesis.speak(utterance);
     setIntroSpoken(true);
-  }, [introSpoken, language, persona]);
+  }, [introSpoken, language]);
 
   useEffect(() => {
     if ('speechSynthesis' in window) {
@@ -118,13 +152,13 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const LAST_CHARS = 400;
 
   const speakQuestionAndPauseRecognition = useCallback(
-    (question: string, context: string) => {
+    (question: string, context: string, activePersona: string) => {
       if (isAISpeakingRef.current) return;
       isAISpeakingRef.current = true;
       setIsAISpeaking(true);
-      setCurrentAIQuestion(question);
+      setCurrentSpeakingPersona(activePersona);
 
-      const interaction: AIInteraction = { timestamp: Date.now(), question, context };
+      const interaction = { timestamp: Date.now(), question, context, persona: activePersona };
       setAIInteractions((prev) => [...prev, interaction]);
 
       stopListening();
@@ -133,8 +167,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(question);
         
-        // 应用性格专属音效
-        const { rate, pitch } = getVoiceSettings();
+        const { rate, pitch } = getVoiceSettings(activePersona);
         utterance.rate = rate;
         utterance.pitch = pitch;
         utterance.volume = 1;
@@ -167,7 +200,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         if (isRecordingRef.current) startListening();
       }
     },
-    [stopListening, startListening, language, persona]
+    [stopListening, startListening, language]
   );
 
   const resetTutor = useCallback(() => {
@@ -175,7 +208,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     window.speechSynthesis?.cancel();
     setAIInteractions([]);
     setIsAISpeaking(false);
-    setCurrentAIQuestion('');
     isAISpeakingRef.current = false;
     isRequestingRef.current = false;
     videoChunksRef.current = []; 
@@ -200,10 +232,18 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
       isRequestingRef.current = true;
       try {
-        // 🚨 传入性格和知识库
-        const { question } = await getAITutorQuestion({ transcript: lastPart, topic, language, persona, knowledgeBase });
+        const randomPersona = selectedPersonas[Math.floor(Math.random() * selectedPersonas.length)] as any;
+        
+        const { question } = await getAITutorQuestion({ 
+          transcript: lastPart, 
+          topic, 
+          language, 
+          persona: randomPersona, 
+          knowledgeBase 
+        });
+        
         if (question && isRecordingRef.current && !isAISpeakingRef.current) {
-          speakQuestionAndPauseRecognition(question, lastPart);
+          speakQuestionAndPauseRecognition(question, lastPart, randomPersona);
         }
       } finally {
         isRequestingRef.current = false;
@@ -213,7 +253,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     return () => {
       if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     };
-  }, [transcript, isRecording, topic, speakQuestionAndPauseRecognition, language, persona, knowledgeBase]);
+  }, [transcript, isRecording, topic, speakQuestionAndPauseRecognition, language, selectedPersonas, knowledgeBase]);
 
   useEffect(() => {
     return () => {
@@ -240,7 +280,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       }
       setCameraError(null);
     } catch {
-      setCameraError(language === 'zh' ? '无法访问摄像头，但仍会录制声音。' : 'Camera not available. Your voice will be recorded.');
+      setCameraError(language === 'zh' ? '无法访问摄像头，但仍会录制声音。' : 'Camera not available. Voice will be recorded.');
     }
   };
 
@@ -254,12 +294,26 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     startListening();
 
     if (streamRef.current) {
-      const mediaRecorder = new MediaRecorder(streamRef.current, { mimeType: 'video/webm' });
-      mediaRecorderRef.current = mediaRecorder;
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) videoChunksRef.current.push(event.data);
-      };
-      mediaRecorder.start();
+      try {
+        const options = {
+          mimeType: 'video/webm;codecs=vp8,opus',
+          videoBitsPerSecond: 500000, 
+          audioBitsPerSecond: 64000
+        };
+        const mediaRecorder = new MediaRecorder(streamRef.current, options);
+        mediaRecorderRef.current = mediaRecorder;
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) videoChunksRef.current.push(event.data);
+        };
+        mediaRecorder.start();
+      } catch (e) {
+        const mediaRecorder = new MediaRecorder(streamRef.current, { mimeType: 'video/webm' });
+        mediaRecorderRef.current = mediaRecorder;
+        mediaRecorder.ondataavailable = (event) => {
+          if (event.data.size > 0) videoChunksRef.current.push(event.data);
+        };
+        mediaRecorder.start();
+      }
     }
 
     timerRef.current = setInterval(() => {
@@ -305,7 +359,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
   const publishSession = async (videoBlob: Blob, finalDuration: number) => {
     setShowAuthModal(false);
-    setIsProcessing(true);
+    setIsProcessing(true); 
 
     let publicVideoUrl = '';
     if (videoBlob.size > 0) {
@@ -349,10 +403,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
   };
 
-  const personaLabel = language === 'zh' 
-    ? (persona === 'strict' ? '严苛教授' : persona === 'curious' ? '好奇小白' : '抬杠刺客')
-    : (persona === 'strict' ? 'Strict Prof' : persona === 'curious' ? 'Beginner' : 'Challenger');
-
   return (
     <div className="flex flex-col h-full relative">
       <div className="flex gap-4 flex-1 min-h-0">
@@ -381,22 +431,25 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
             {isAISpeaking && (
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-amber-500/90 backdrop-blur-sm text-white px-4 py-2 rounded-full text-sm font-medium shadow-lg flex items-center gap-2 animate-bounce-gentle">
                 <Volume2 className="w-4 h-4" />
-                {language === 'zh' ? `${personaLabel} 正在提问...` : `${personaLabel} is asking...`}
+                {language === 'zh' ? `${getPersonaLabel(currentSpeakingPersona)} 正在提问...` : `${getPersonaLabel(currentSpeakingPersona)} is asking...`}
               </div>
             )}
 
-            <div className="absolute top-4 right-4 w-44 h-32 bg-gray-800/90 backdrop-blur-sm rounded-xl border-2 border-teal-500/60 overflow-hidden shadow-lg">
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-3">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center ${isAISpeaking ? 'bg-amber-500/20 border-2 border-amber-400 animate-pulse' : 'bg-teal-500/20 border-2 border-teal-500/40'}`}>
-                  <Brain className={`w-5 h-5 ${isAISpeaking ? 'text-amber-400' : 'text-teal-400'}`} />
+            {/* 当前存活的 AI 矩阵展示 */}
+            <div className="absolute top-4 right-4 flex flex-col gap-2">
+              {selectedPersonas.map(p => (
+                <div key={p} className={`w-32 bg-gray-800/90 backdrop-blur-sm rounded-xl border-2 overflow-hidden shadow-lg p-2 flex items-center gap-2 transition-all ${isAISpeaking && currentSpeakingPersona === p ? 'border-amber-400 animate-pulse bg-gray-800' : 'border-teal-500/40 opacity-70'}`}>
+                  <div className={`w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center ${isAISpeaking && currentSpeakingPersona === p ? 'bg-amber-500/20 text-amber-400' : 'bg-teal-500/20 text-teal-400'}`}>
+                    <Brain className="w-4 h-4" />
+                  </div>
+                  <div className="text-left overflow-hidden">
+                    <p className="text-white text-[10px] font-bold truncate">{getPersonaLabel(p)}</p>
+                    <p className={`text-[9px] ${isAISpeaking && currentSpeakingPersona === p ? 'text-amber-400' : 'text-gray-500'}`}>
+                      {isAISpeaking && currentSpeakingPersona === p ? (language === 'zh' ? '发言中...' : 'Speaking') : (language === 'zh' ? '旁听中' : 'Listening')}
+                    </p>
+                  </div>
                 </div>
-                <div className="text-center">
-                  <p className="text-white text-xs font-semibold">{personaLabel}</p>
-                  <p className={`text-xs mt-0.5 ${isAISpeaking ? 'text-amber-400' : isRecording ? 'text-teal-400' : 'text-gray-500'}`}>
-                    {isAISpeaking ? (language === 'zh' ? '说话中...' : 'Speaking...') : isRecording ? (language === 'zh' ? '聆听中' : 'Listening') : (language === 'zh' ? '就绪' : 'Ready')}
-                  </p>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
 
@@ -451,25 +504,34 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
         <div className="w-72 flex flex-col gap-4">
           
-          {/* 🚨 新增：AI 人设与知识库设置区域 (仅录制前可改) */}
           {!hasStarted && (
             <div className="bg-gray-900/60 border border-teal-500/30 rounded-xl p-4 shadow-[0_0_15px_rgba(20,184,166,0.1)]">
-              <h3 className="text-white font-semibold text-sm mb-3 flex items-center gap-2">
-                <UserCog className="w-4 h-4 text-teal-400" />
-                {language === 'zh' ? 'AI 导师定制' : 'AI Customization'}
-              </h3>
+              <div className="flex justify-between items-center mb-3">
+                <h3 className="text-white font-semibold text-sm flex items-center gap-2">
+                  <UserCog className="w-4 h-4 text-teal-400" />
+                  {language === 'zh' ? '构建 AI 听众矩阵' : 'AI Matrix'}
+                </h3>
+                {isPro && <span title="Pro Active"><Crown className="w-4 h-4 text-amber-400" /></span>}
+              </div>
               
-              <div className="mb-4">
-                <label className="text-xs text-gray-400 mb-1.5 block">{language === 'zh' ? '选择听众性格' : 'Select Persona'}</label>
-                <select 
-                  value={persona} 
-                  onChange={(e) => setPersona(e.target.value as any)}
-                  className="w-full bg-gray-800 border border-gray-700 text-white text-sm rounded-lg px-3 py-2 outline-none focus:border-teal-500 transition-colors"
-                >
-                  <option value="strict">{language === 'zh' ? '🧐 严苛教授 (语速慢/挑刺)' : '🧐 Strict Professor'}</option>
-                  <option value="curious">{language === 'zh' ? '🥺 好奇小白 (语速快/要例子)' : '🥺 Curious Beginner'}</option>
-                  <option value="challenger">{language === 'zh' ? '😈 抬杠刺客 (低沉/找漏洞)' : '😈 Aggressive Challenger'}</option>
-                </select>
+              <div className="space-y-2 mb-4">
+                {[
+                  { id: 'strict', label: language === 'zh' ? '🧐 严苛教授' : '🧐 Strict Prof' },
+                  { id: 'curious', label: language === 'zh' ? '🥺 好奇小白' : '🥺 Beginner' },
+                  { id: 'challenger', label: language === 'zh' ? '😈 抬杠刺客' : '😈 Challenger' }
+                ].map(p => (
+                  <button
+                    key={p.id}
+                    onClick={() => togglePersona(p.id)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg border text-sm transition-all ${selectedPersonas.includes(p.id) ? 'bg-teal-500/20 border-teal-500/50 text-teal-300' : 'bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700'}`}
+                  >
+                    <span className="flex items-center gap-2">
+                      {selectedPersonas.includes(p.id) ? <CheckSquare className="w-4 h-4" /> : <SquareIcon className="w-4 h-4" />}
+                      {p.label}
+                    </span>
+                    {!isPro && p.id !== 'strict' && <Lock className="w-3 h-3 text-gray-500" />}
+                  </button>
+                ))}
               </div>
 
               <div>
@@ -479,69 +541,57 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
                   <span className="truncate max-w-[150px]">{kbFileName || (language === 'zh' ? '点击上传文本' : 'Upload text file')}</span>
                   <input type="file" accept=".txt,.md" className="hidden" onChange={handleFileUpload} />
                 </label>
-                {knowledgeBase && <p className="text-[10px] text-teal-400 mt-1.5">✓ {language === 'zh' ? '知识库已装载，AI将受此限制' : 'KB Loaded. AI restricted.'}</p>}
               </div>
             </div>
           )}
 
-          <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4">
-            <h3 className="text-white font-semibold text-sm mb-2 flex items-center gap-2">
-              <Brain className="w-4 h-4 text-teal-400" />
-              {language === 'zh' ? '讲解主题' : 'Topic'}
-            </h3>
-            <p className="text-teal-400 font-medium text-sm leading-relaxed">{topic}</p>
-          </div>
-
           <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex-1 overflow-hidden flex flex-col">
             <h3 className="text-white font-semibold text-sm mb-3 flex items-center gap-2">
               <Volume2 className="w-4 h-4 text-amber-400" />
-              {language === 'zh' ? 'AI 追问记录' : 'AI Questions'}
+              {language === 'zh' ? '听众提问记录' : 'Audience Q&A'}
               {aiInteractions.length > 0 && <span className="ml-auto bg-amber-500/20 text-amber-400 text-xs px-2 py-0.5 rounded-full">{aiInteractions.length}</span>}
             </h3>
 
             {aiInteractions.length === 0 ? (
-              <p className="text-gray-600 text-xs italic">{language === 'zh' ? 'AI 将在您讲课时进行追问...' : 'AI will ask questions as you teach...'}</p>
+              <p className="text-gray-600 text-xs italic">{language === 'zh' ? 'AI 矩阵将在您讲课时进行追问...' : 'AI Matrix will ask questions...'}</p>
             ) : (
               <div className="flex flex-col gap-2 overflow-y-auto pr-1">
                 {aiInteractions.map((interaction, i) => (
                   <div key={i} className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5">
+                    <p className="text-amber-500 text-[10px] font-bold mb-1">{getPersonaLabel(interaction.persona)}</p>
                     <p className="text-amber-300 text-xs leading-relaxed">"{interaction.question}"</p>
                   </div>
                 ))}
               </div>
             )}
           </div>
+        </div>
+      </div>
 
-          {isAISpeaking && currentAIQuestion && (
-            <div className="bg-amber-500/10 border-2 border-amber-500/40 rounded-xl p-4 animate-pulse">
-              <div className="flex items-center gap-2 mb-2">
-                <Volume2 className="w-4 h-4 text-amber-400" />
-                <span className="text-amber-400 text-xs font-bold uppercase tracking-wide">{language === 'zh' ? 'AI 正在提问:' : 'AI is asking:'}</span>
-              </div>
-              <p className="text-amber-200 text-sm leading-relaxed">"{currentAIQuestion}"</p>
-            </div>
-          )}
-
-          <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-gray-800/50 rounded-lg p-2 text-center">
-                <p className="text-teal-400 text-lg font-bold">{formatTime(duration)}</p>
-                <p className="text-gray-500 text-xs">{language === 'zh' ? '时长' : 'Duration'}</p>
-              </div>
-              <div className="bg-gray-800/50 rounded-lg p-2 text-center">
-                <p className="text-teal-400 text-lg font-bold">{transcript.trim().split(/\s+/).filter(Boolean).length}</p>
-                <p className="text-gray-500 text-xs">{language === 'zh' ? '字数' : 'Words'}</p>
-              </div>
+      {showProModal && (
+        <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+          <div className="bg-gray-900 border border-amber-500/30 rounded-2xl w-full max-w-md shadow-2xl p-6 text-center relative overflow-hidden">
+            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-400 to-orange-500" />
+            <Crown className="w-16 h-16 text-amber-400 mx-auto mb-4" />
+            <h2 className="text-2xl font-bold text-white mb-2">{language === 'zh' ? '解锁 AI 听众矩阵' : 'Unlock AI Matrix'}</h2>
+            <p className="text-gray-400 text-sm mb-6">{language === 'zh' ? '免费版仅支持单名 AI 学生。升级至 Pro，让不同性格的 AI 对你进行全方位灵魂拷问！' : 'Free tier allows 1 AI. Upgrade to Pro for multi-persona interrogations!'}</p>
+            <div className="flex gap-3">
+              <button onClick={() => setShowProModal(false)} className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-bold py-3 rounded-xl transition-all">
+                {language === 'zh' ? '暂不需要' : 'Maybe Later'}
+              </button>
+              <button onClick={handleUpgradePro} className="flex-1 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold py-3 rounded-xl shadow-lg transition-all">
+                {language === 'zh' ? '¥9.9 立即解锁' : '$1.99 Unlock'}
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
       {isProcessing && (
         <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-50">
           <div className="bg-gray-900 border border-gray-700 rounded-2xl p-8 text-center shadow-2xl">
             <Loader2 className="w-12 h-12 text-teal-400 animate-spin mx-auto mb-4" />
-            <p className="text-white font-semibold">{language === 'zh' ? '正在生成分析报告...' : 'Generating report...'}</p>
+            <p className="text-white font-semibold">{language === 'zh' ? '正在压缩并上传视频...' : 'Compressing and uploading...'}</p>
           </div>
         </div>
       )}

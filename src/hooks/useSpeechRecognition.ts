@@ -1,5 +1,4 @@
 import { useState, useRef, useCallback, type MutableRefObject } from 'react';
-import { SpeechRecognitionInstance } from '../types';
 
 interface UseSpeechRecognitionOptions {
   isRecordingRef?: MutableRefObject<boolean>;
@@ -23,6 +22,8 @@ export function useSpeechRecognition(
   const [transcript, setTranscript] = useState('');
   const [interimText, setInterimText] = useState('');
   const [isListening, setIsListening] = useState(false);
+  
+  // 🚨 修复：将报错的类型改为 any，删除报错的 import 引用
   const recognitionRef = useRef<any>(null);
 
   const isSupported =
@@ -38,8 +39,6 @@ export function useSpeechRecognition(
     const recognition = new SpeechRecognitionAPI();
     recognition.continuous = true;
     recognition.interimResults = true;
-    
-    // 🚨 核心：根据语言状态切换语音识别内核引擎
     recognition.lang = language === 'zh' ? 'zh-CN' : 'en-US';
 
     recognition.onstart = () => setIsListening(true);

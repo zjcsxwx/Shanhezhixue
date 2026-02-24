@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { useSession } from '../context/SessionContext';
-import { Video, Calendar, Clock, MessageCircle, Brain, PlayCircle, Loader2, Globe, Lock, ArrowLeft, Send, Heart, DollarSign, User, Trash2, LogOut, Edit3, X } from 'lucide-react';
+import { Video, Clock, MessageCircle, Brain, PlayCircle, Loader2, ArrowLeft, Heart, DollarSign, User, Trash2, LogOut, Edit3, X } from 'lucide-react';
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const { navigate, setWatchSessionId, language } = useSession();
   const [sessions, setSessions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [publishingId, setPublishingId] = useState<string | null>(null);
 
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [editUsername, setEditUsername] = useState('');
@@ -42,7 +41,6 @@ export default function DashboardPage() {
   };
 
   const handlePublish = async (id: string, isPaid: boolean) => {
-    setPublishingId(id);
     try {
       const authorName = user?.user_metadata?.username || user?.email?.split('@')[0] || 'Anonymous';
       const { error } = await supabase
@@ -54,8 +52,6 @@ export default function DashboardPage() {
       setSessions(sessions.map(s => s.id === id ? { ...s, is_published: true, is_paid: isPaid, author_name: authorName } : s));
     } catch (err) {
       alert(language === 'zh' ? '发布失败，请重试' : 'Publish failed, please try again');
-    } finally {
-      setPublishingId(null);
     }
   };
 

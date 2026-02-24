@@ -77,6 +77,13 @@ function getFeedback(score: number, wordsPerMinute: number, sentenceCount: numbe
   return feedback;
 }
 
+const getPersonaLabel = (id: string, lang: 'zh' | 'en') => {
+  if (!id) return lang === 'zh' ? 'AI 导师' : 'AI Tutor';
+  if (id === 'strict') return lang === 'zh' ? '🧐 严苛教授' : '🧐 Strict Prof';
+  if (id === 'curious') return lang === 'zh' ? '🥺 好奇小白' : '🥺 Beginner';
+  return lang === 'zh' ? '😈 抬杠刺客' : '😈 Challenger';
+};
+
 interface DbSessionRow {
   id?: string;
   topic?: string;
@@ -107,7 +114,6 @@ export default function ReportPage() {
         if (error) throw error;
         setDbData(data);
       } catch (err) {
-        console.error('获取回放数据失败:', err);
         setPlaybackError(language === 'zh' ? '无法加载云端视频，将显示本地记录' : 'Cloud video failed to load, showing local record');
       } finally {
         setPlaybackLoading(false);
@@ -138,7 +144,7 @@ export default function ReportPage() {
   const mediaUrl = dbData?.media_url;
   const displayTranscript = dbData?.transcript ?? transcript;
 
-  let parsedQuestions: { question: string; context?: string }[] = [];
+  let parsedQuestions: any[] = [];
   if (dbData?.ai_questions && dbData.ai_questions !== 'AI认为讲解完美，未提问' && dbData.ai_questions !== 'Perfect logic, no questions') {
     try {
       parsedQuestions = JSON.parse(dbData.ai_questions);
@@ -146,7 +152,7 @@ export default function ReportPage() {
       parsedQuestions = aiInteractions;
     }
   } else {
-    parsedQuestions = aiInteractions.map((a: any) => ({ question: a.question, context: a.context }));
+    parsedQuestions = aiInteractions;
   }
 
   return (
@@ -183,7 +189,6 @@ export default function ReportPage() {
           </h1>
         </div>
 
-        {/* 回放区域：左侧视频+字幕，右侧 AI 灵魂拷问 */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-10">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-gray-900 rounded-2xl overflow-hidden border border-gray-700 shadow-2xl">
@@ -197,12 +202,7 @@ export default function ReportPage() {
                   <p className="text-sm">{language === 'zh' ? '正在从云端调取课程回放...' : 'Loading video from cloud...'}</p>
                 </div>
               ) : mediaUrl ? (
-                <video
-                  src={mediaUrl}
-                  controls
-                  className="w-full aspect-video bg-black outline-none"
-                  playsInline
-                />
+                <video src={mediaUrl} controls className="w-full aspect-video bg-black outline-none" playsInline />
               ) : (
                 <div className="aspect-video flex flex-col items-center justify-center bg-gray-800 text-gray-500 gap-2">
                   <p className="text-sm">{playbackError || (language === 'zh' ? '无视频源' : 'No Video Source')}</p>
@@ -226,7 +226,7 @@ export default function ReportPage() {
             <div className="bg-gray-900 rounded-2xl overflow-hidden border border-gray-700 shadow-xl h-full flex flex-col">
               <div className="p-4 border-b border-gray-800 flex items-center gap-2 bg-gray-900/80">
                 <MessageCircle className="w-5 h-5 text-amber-400" />
-                <h2 className="text-white font-semibold">{language === 'zh' ? 'AI 导师灵魂拷问记录' : 'AI Q&A History'}</h2>
+                <h2 className="text-white font-semibold">{language === 'zh' ? '听众拷问记录' : 'Q&A History'}</h2>
                 <span className="ml-auto bg-amber-500/20 text-amber-400 text-xs px-2 py-1 rounded-full font-bold">
                   {parsedQuestions.length} {language === 'zh' ? '问' : 'Qs'}
                 </span>
@@ -236,6 +236,7 @@ export default function ReportPage() {
                   <div className="space-y-4">
                     {parsedQuestions.map((q, i) => (
                       <div key={i} className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 shadow-inner">
+                        <p className="text-amber-500 text-[10px] font-bold mb-1">{getPersonaLabel(q.persona, language)}</p>
                         <p className="text-amber-300 text-base leading-relaxed font-medium mb-3">"{q.question}"</p>
                         {q.context && (
                           <div className="bg-gray-950/50 p-3 rounded-lg border border-gray-800">
@@ -253,7 +254,7 @@ export default function ReportPage() {
                 ) : (
                   <div className="flex flex-col items-center justify-center h-32 text-center">
                     <p className="text-gray-500 text-sm">
-                      🎯 {language === 'zh' ? '本次讲解逻辑非常严密，AI 导师未找到漏洞！' : 'Your explanation was flawless, AI found no loopholes!'}
+                      🎯 {language === 'zh' ? '本次讲解逻辑非常严密，AI 未找到漏洞！' : 'Your explanation was flawless!'}
                     </p>
                   </div>
                 )}
@@ -262,7 +263,6 @@ export default function ReportPage() {
           </div>
         </div>
 
-        {/* 原有成绩与反馈区域 */}
         <div className="mb-8">
           <h2 className="text-xl font-bold text-white mb-4 border-b border-gray-700 pb-2">
             {language === 'zh' ? '成绩单' : 'Scorecard'}
@@ -314,30 +314,15 @@ export default function ReportPage() {
         </div>
 
         <div className="flex gap-4 justify-center">
-          <button
-            onClick={() => navigate('home')}
-            className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-teal-500/25 transition-all duration-200 active:scale-95"
-          >
+          <button onClick={() => navigate('recording')} className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-teal-500/25 transition-all duration-200 active:scale-95">
             <RefreshCw className="w-4 h-4" />
             {language === 'zh' ? '开始新录制' : 'New Session'}
           </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('dashboard');
-            }}
-            className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-white font-semibold px-8 py-3 rounded-full transition-all duration-200 active:scale-95"
-          >
+          <button type="button" onClick={(e) => { e.preventDefault(); navigate('dashboard'); }} className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-semibold px-8 py-3 rounded-full transition-all duration-200 active:scale-95">
             <BarChart2 className="w-4 h-4" />
             {language === 'zh' ? '个人主页' : 'Dashboard'}
           </button>
-
-          <button
-            onClick={() => navigate('home')}
-            className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-gray-600 text-white font-semibold px-8 py-3 rounded-full transition-all duration-200 active:scale-95"
-          >
+          <button onClick={() => navigate('home')} className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-semibold px-8 py-3 rounded-full transition-all duration-200 active:scale-95">
             <Home className="w-4 h-4" />
             {language === 'zh' ? '大厅' : 'Home'}
           </button>
