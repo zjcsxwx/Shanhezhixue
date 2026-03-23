@@ -1,6 +1,6 @@
 'use client';
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Mic, MicOff, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart } from 'lucide-react';
+import { Mic, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart, Globe, LockKeyhole, CheckCircle2, Hand } from 'lucide-react';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSession } from '../context/SessionContext';
 import { calculateScore } from '../lib/aiQuestions';
@@ -21,11 +21,12 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [duration, setDuration] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const [introSpoken, setIntroSpoken] = useState(false);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [pendingPublishData, setPendingPublishData] = useState<{ blob: Blob, duration: number } | null>(null);
+  const [pendingPublishData, setPendingPublishData] = useState<{ blob: Blob, duration: number, isPublic: boolean, isPaid: boolean } | null>(null);
   const [pendingUpgrade, setPendingUpgrade] = useState(false); 
+  const [showPublishDialog, setShowPublishDialog] = useState(false);
+  const [tempVideoData, setTempVideoData] = useState<{ blob: Blob, duration: number } | null>(null);
 
   const [isPro, setIsPro] = useState(user?.user_metadata?.is_pro || false);
   const [showPricingModal, setShowPricingModal] = useState(false); 
@@ -36,6 +37,11 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [kbFileName, setKbFileName] = useState('');
 
+  const [lastQuestion, setLastQuestion] = useState<string | null>(null);
+  const [resolvedCount, setResolvedCount] = useState(0);
+  const [raisedHand, setRaisedHand] = useState<{ persona: string, question: string, context: string } | null>(null);
+  const [resolvedToast, setResolvedToast] = useState<string | null>(null);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -43,43 +49,52 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const isRecordingRef = useRef(false);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isRequestingRef = useRef(false);
-
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<BlobPart[]>([]);
 
   const [aiInteractions, setAIInteractions] = useState<any[]>([]);
-  const [questionQueue, setQuestionQueue] = useState<any[]>([]); 
   const [isAISpeaking, setIsAISpeaking] = useState(false);
   const [currentSpeakingPersona, setCurrentSpeakingPersona] = useState('xiaoshan');
   const isAISpeakingRef = useRef(false);
 
   const { transcript, interimText, isListening, isSupported: speechSupported, startListening, stopListening, resetTranscript } = useSpeechRecognition({ isRecordingRef, language });
 
-  useEffect(() => { setIsPro(user?.user_metadata?.is_pro || false); }, [user]);
+  useEffect(() => { 
+    setIsPro(user?.user_metadata?.is_pro || false); 
+  }, [user]);
 
   const togglePersona = (personaId: string) => {
     if (selectedPersonas.includes(personaId)) {
       if (selectedPersonas.length === 1) return; 
       setSelectedPersonas(selectedPersonas.filter(p => p !== personaId));
     } else {
-      if (!isPro && selectedPersonas.length >= 1) {
+      if (!isPro && selectedPersonas.length >= 1) { 
         setShowPricingModal(true); 
-        return;
+        return; 
       }
       setSelectedPersonas([...selectedPersonas, personaId]);
     }
   };
 
+  // 🚨 修复：给 handlePayment 增加了接收参数的定义，防止报错
   const handlePayment = async (plan: 'monthly' | 'yearly') => {
-    if (!user) { setShowPricingModal(false); setPendingUpgrade(true); setShowAuthModal(true); return; }
+    if (!user) { 
+      setShowPricingModal(false); 
+      setPendingUpgrade(true); 
+      setShowAuthModal(true); 
+      return; 
+    }
     setIsSimulatingPayment(true);
     setTimeout(async () => {
       try {
         await supabase.auth.updateUser({ data: { is_pro: true } });
-        setIsPro(true);
+        setIsPro(true); 
         setShowPricingModal(false);
-        alert(language === 'zh' ? `支付成功！多元化虚拟课堂已解锁！` : `Payment successful!`);
-      } catch (e) {} finally { setIsSimulatingPayment(false); }
+        alert(language === 'zh' ? `支付成功！` : `Payment successful!`);
+      } catch (e) {
+      } finally { 
+        setIsSimulatingPayment(false); 
+      }
     }, 1500); 
   };
 
@@ -88,32 +103,16 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     if (!file) return;
     setKbFileName(file.name);
     const reader = new FileReader();
-    reader.onload = (e) => { if (e.target?.result) setKnowledgeBase(e.target.result as string); };
+    reader.onload = (e) => { 
+      if (e.target?.result) setKnowledgeBase(e.target.result as string); 
+    };
     reader.readAsText(file);
   };
 
   const personaData: any = {
-    xiaoshan: {
-      id: 'xiaoshan', icon: <Sprout className="w-4 h-4" />,
-      label: language === 'zh' ? '小山 (基础)' : 'Xiaoshan (Base)',
-      color: 'text-green-400', bg: 'bg-green-500/20', border: 'border-green-500/40',
-      bio: language === 'zh' ? '背景：来自偏远乡村的留守儿童，教育资源匮乏。\n特长：拥有对未知事物无限的好奇心，善于通过生活常识理解世界。\n梦想：成为一名大山里的乡村教师。' : 'Background: Rural child.\nSpecialty: Curious and grounded.\nDream: Rural teacher.',
-      voice: { rate: 1.15, pitch: 1.6, type: 'female' } 
-    },
-    lihua: {
-      id: 'lihua', icon: <BookOpen className="w-4 h-4" />,
-      label: language === 'zh' ? '李华 (逻辑)' : 'Li Hua (Logic)',
-      color: 'text-blue-400', bg: 'bg-blue-500/20', border: 'border-blue-500/40',
-      bio: language === 'zh' ? '背景：背负全家期望的县中高三理科生。\n特长：思维缜密，拥有极强的底层逻辑探究能力与钻研精神。\n梦想：考上顶尖学府，通过知识改变命运。' : 'Background: High school senior.\nSpecialty: Deep logical thinking.\nDream: Top university.',
-      voice: { rate: 1.0, pitch: 0.8, type: 'male' } 
-    },
-    liping: {
-      id: 'liping', icon: <Heart className="w-4 h-4" />,
-      label: language === 'zh' ? '莉萍 (人文)' : 'Liping (Social)',
-      color: 'text-pink-400', bg: 'bg-pink-500/20', border: 'border-pink-500/40',
-      bio: language === 'zh' ? '背景：重点大学社会学系本科生。\n特长：极强的共情能力与社会人文关怀，善于发掘知识背后的现实价值。\n梦想：成为一名关注社会现实的公益记者。' : 'Background: College student.\nSpecialty: Empathy & Humanities.\nDream: Social journalist.',
-      voice: { rate: 0.9, pitch: 1.1, type: 'female' } 
-    }
+    xiaoshan: { id: 'xiaoshan', icon: <Sprout className="w-4 h-4" />, label: '小山 (基础)', color: 'text-green-400', bg: 'bg-green-500/20', border: 'border-green-500/40', bio: '来自乡村的留守儿童，渴望用常识理解世界。', voice: { rate: 1.15, pitch: 1.6, type: 'female' } },
+    lihua: { id: 'lihua', icon: <BookOpen className="w-4 h-4" />, label: '李华 (逻辑)', color: 'text-blue-400', bg: 'bg-blue-500/20', border: 'border-blue-500/40', bio: '县中理科生，寻找逻辑漏洞。', voice: { rate: 1.0, pitch: 0.8, type: 'male' } },
+    liping: { id: 'liping', icon: <Heart className="w-4 h-4" />, label: '莉萍 (人文)', color: 'text-pink-400', bg: 'bg-pink-500/20', border: 'border-pink-500/40', bio: '社会学本科生，关注知识的社会价值。', voice: { rate: 0.9, pitch: 1.1, type: 'female' } }
   };
 
   const SILENCE_MS = 2000; 
@@ -130,57 +129,61 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(question);
-      
       const vSettings = personaData[activePersona].voice;
-      utterance.rate = vSettings.rate;
-      utterance.pitch = vSettings.pitch;
-      utterance.lang = language === 'zh' ? 'zh-CN' : 'en-US';
+      utterance.rate = vSettings.rate; 
+      utterance.pitch = vSettings.pitch; 
+      utterance.lang = 'zh-CN';
       
       const voices = window.speechSynthesis.getVoices();
-      const preferred = voices.find(v => 
-        (utterance.lang.startsWith('zh') && v.lang.startsWith('zh')) && 
-        (vSettings.type === 'male' ? (v.name.includes('Male') || v.name.includes('Yun')) : (v.name.includes('Female') || v.name.includes('Xiaoxiao')))
-      ) || voices.find(v => v.lang.startsWith('zh'));
-      
+      const preferred = voices.find(v => (v.lang.startsWith('zh')) && (vSettings.type === 'male' ? (v.name.includes('Male') || v.name.includes('Yun')) : (v.name.includes('Female') || v.name.includes('Xiaoxiao')))) || voices.find(v => v.lang.startsWith('zh'));
       if (preferred) utterance.voice = preferred;
 
       utterance.onend = () => { setIsAISpeaking(false); isAISpeakingRef.current = false; if (isRecordingRef.current) startListening(); };
       utterance.onerror = () => { setIsAISpeaking(false); isAISpeakingRef.current = false; if (isRecordingRef.current) startListening(); };
       window.speechSynthesis.speak(utterance);
     } else {
-      setIsAISpeaking(false);
-      isAISpeakingRef.current = false;
+      setIsAISpeaking(false); 
+      isAISpeakingRef.current = false; 
       if (isRecordingRef.current) startListening();
     }
   }, [stopListening, startListening, language]);
 
-  useEffect(() => {
-    if (!isAISpeaking && questionQueue.length > 0 && isRecording && !isRequestingRef.current) {
-      const nextQ = questionQueue[0];
-      setQuestionQueue(prev => prev.slice(1)); 
-      speakQuestionAndPauseRecognition(nextQ.question, nextQ.context, nextQ.persona);
-    }
-  }, [isAISpeaking, questionQueue, isRecording, speakQuestionAndPauseRecognition]);
+  const handleCallOnStudent = () => {
+    if (!raisedHand) return;
+    setLastQuestion(raisedHand.question);
+    speakQuestionAndPauseRecognition(raisedHand.question, raisedHand.context, raisedHand.persona);
+    setRaisedHand(null);
+  };
+
+  const handleIgnoreHand = () => {
+    setRaisedHand(null);
+  };
 
   const resetTutor = useCallback(() => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     window.speechSynthesis?.cancel();
     setAIInteractions([]);
-    setQuestionQueue([]);
+    setRaisedHand(null);
+    setResolvedToast(null);
+    setResolvedCount(0);
+    setLastQuestion(null);
     setIsAISpeaking(false);
     isAISpeakingRef.current = false;
     isRequestingRef.current = false;
     videoChunksRef.current = []; 
   }, []);
 
-  // 🚨 革命性升级：单次请求，批量获取所有人设的问题，绝不被防火墙拦截！
   useEffect(() => {
-    if (!isRecording || !transcript.trim() || isAISpeakingRef.current || isRequestingRef.current) {
-      if (silenceTimerRef.current) { clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
+    if (!isRecording || !transcript.trim() || isAISpeakingRef.current || isRequestingRef.current || raisedHand) {
+      if (silenceTimerRef.current) { 
+        clearTimeout(silenceTimerRef.current); 
+        silenceTimerRef.current = null; 
+      }
       return;
     }
 
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+    
     silenceTimerRef.current = setTimeout(async () => {
       silenceTimerRef.current = null;
       if (isAISpeakingRef.current || !isRecordingRef.current) return;
@@ -190,22 +193,32 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
       isRequestingRef.current = true;
       try {
-        // 🚨 仅发送一次网络请求，获取包含多个回答的 JSON 数组
-        const res = await getAITutorQuestion({ transcript: lastPart, topic, language, personas: selectedPersonas as any, knowledgeBase });
+        const res = await getAITutorQuestion({ transcript: lastPart, topic, language, personas: selectedPersonas as any, knowledgeBase, lastQuestion });
         
         if (res.questions && res.questions.length > 0 && isRecordingRef.current) {
-          const mappedQ = res.questions.map((q: any) => ({ question: q.question, persona: q.persona, context: lastPart }));
-          setQuestionQueue(prev => [...prev, ...mappedQ]);
+          const firstQ = res.questions[0];
+
+          if (firstQ.is_resolved) {
+             setResolvedCount(prev => prev + 1);
+             setLastQuestion(null);
+             setResolvedToast(`✨ ${personaData[firstQ.persona || 'xiaoshan'].label.split(' ')[0]} 听懂了！`);
+             setTimeout(() => setResolvedToast(null), 3000);
+          }
+
+          if (firstQ.question && firstQ.question !== 'PERFECT') {
+            setRaisedHand({ persona: firstQ.persona, question: firstQ.question, context: lastPart });
+          }
         }
       } catch(err) {
-        console.error(err);
-      } finally {
-        isRequestingRef.current = false;
+      } finally { 
+        isRequestingRef.current = false; 
       }
     }, SILENCE_MS);
 
-    return () => { if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current); };
-  }, [transcript, isRecording, topic, language, selectedPersonas, knowledgeBase]);
+    return () => { 
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current); 
+    };
+  }, [transcript, isRecording, topic, language, selectedPersonas, knowledgeBase, lastQuestion, raisedHand]);
 
   useEffect(() => {
     return () => {
@@ -222,21 +235,24 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
-      if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; }
+      if (videoRef.current) { 
+        videoRef.current.srcObject = stream; 
+        videoRef.current.muted = true; 
+      }
       setCameraError(null);
-    } catch {
-      setCameraError(language === 'zh' ? '无法访问摄像头，但仍会录制声音。' : 'Camera not available. Voice will be recorded.');
+    } catch { 
+      setCameraError(language === 'zh' ? '无法访问摄像头，但仍会录制声音。' : 'Camera not available.'); 
     }
   };
 
   const startRecording = async () => {
-    await startCamera();
-    resetTranscript();
-    resetTutor();
-    setDuration(0);
-    startTimeRef.current = Date.now();
+    await startCamera(); 
+    resetTranscript(); 
+    resetTutor(); 
+    setDuration(0); 
+    startTimeRef.current = Date.now(); 
     startListening();
-
+    
     if (streamRef.current) {
       try {
         const options = { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 500000, audioBitsPerSecond: 64000 };
@@ -251,10 +267,9 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         mediaRecorder.start();
       }
     }
-
     timerRef.current = setInterval(() => { setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000)); }, 1000);
-    isRecordingRef.current = true;
-    setIsRecording(true);
+    isRecordingRef.current = true; 
+    setIsRecording(true); 
     setHasStarted(true);
   };
 
@@ -262,7 +277,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     isRecordingRef.current = false;
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     if (timerRef.current) clearInterval(timerRef.current);
-    stopListening();
+    stopListening(); 
     setIsRecording(false);
 
     const finalDuration = Math.floor((Date.now() - startTimeRef.current) / 1000);
@@ -275,15 +290,30 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       });
     }
 
-    if (streamRef.current) { streamRef.current.getTracks().forEach((t) => t.stop()); streamRef.current = null; }
+    if (streamRef.current) { 
+      streamRef.current.getTracks().forEach((t) => t.stop()); 
+      streamRef.current = null; 
+    }
     if (videoRef.current) videoRef.current.srcObject = null;
 
-    if (!user) { setPendingPublishData({ blob: videoBlob, duration: finalDuration }); setShowAuthModal(true); return; }
-    await publishSession(videoBlob, finalDuration);
+    setTempVideoData({ blob: videoBlob, duration: finalDuration });
+    setShowPublishDialog(true);
   };
 
-  const publishSession = async (videoBlob: Blob, finalDuration: number) => {
-    setShowAuthModal(false);
+  const handleConfirmPublish = async (isPublic: boolean, isPaid: boolean) => {
+    setShowPublishDialog(false);
+    if (!tempVideoData) return;
+    
+    if (!user) {
+      setPendingPublishData({ blob: tempVideoData.blob, duration: tempVideoData.duration, isPublic, isPaid });
+      setShowAuthModal(true); 
+      return;
+    }
+    await publishSession(tempVideoData.blob, tempVideoData.duration, isPublic, isPaid);
+  };
+
+  const publishSession = async (videoBlob: Blob, finalDuration: number, isPublic: boolean, isPaid: boolean) => {
+    setShowAuthModal(false); 
     setIsProcessing(true); 
 
     let publicVideoUrl = '';
@@ -291,22 +321,31 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       try {
         const fileName = `session_${Date.now()}.webm`;
         const { error: uploadError } = await supabase.storage.from('course_media').upload(fileName, videoBlob, { contentType: 'video/webm' });
-        if (uploadError) throw uploadError;
+        if (uploadError) throw uploadError; 
         const { data: { publicUrl } } = supabase.storage.from('course_media').getPublicUrl(fileName);
         publicVideoUrl = publicUrl;
-      } catch (err) {}
+      } catch (err: any) {
+        alert(`视频上传失败！\n请检查 Supabase 存储桶 course_media 是否已创建并开放上传权限。`);
+        setIsProcessing(false); 
+        return; 
+      }
     }
 
-    const { score, wordsPerMinute, sentenceCount } = calculateScore(transcript, finalDuration, aiInteractions.length);
+    const { score, wordsPerMinute, sentenceCount } = calculateScore(transcript, finalDuration, aiInteractions.length, resolvedCount);
 
     let savedId: string | undefined;
     try {
       const { data, error } = await supabase.from('study_sessions').insert({
-          topic: topic, transcript,
-          ai_questions: aiInteractions.length > 0 ? JSON.stringify(aiInteractions) : '讲解思路连贯，课堂互动良好。',
-          media_url: publicVideoUrl, user_id: user?.id,
+          topic: topic, 
+          transcript,
+          ai_questions: aiInteractions.length > 0 ? JSON.stringify(aiInteractions) : '讲解思路连贯，无须提问。',
+          media_url: publicVideoUrl, 
+          user_id: user?.id,
           author_name: user?.user_metadata?.username || user?.email?.split('@')[0] || '匿名导师',
-          is_published: false
+          is_published: isPublic, 
+          is_paid: isPaid, 
+          score: score, 
+          likes: 0
         }).select().single();
       if (error) throw error;
       savedId = data?.id;
@@ -318,7 +357,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   };
 
   const formatTime = (s: number) => {
-    const m = Math.floor(s / 60);
+    const m = Math.floor(s / 60); 
     const sec = s % 60;
     return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
   };
@@ -333,8 +372,12 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
             {!isRecording && !hasStarted && (
               <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
                 <div className="text-center">
-                  <div className="w-20 h-20 rounded-full bg-teal-500/20 border-2 border-teal-500/50 flex items-center justify-center mx-auto mb-4"><Mic className="w-8 h-8 text-teal-400" /></div>
-                  <p className="text-gray-400 text-sm">{language === 'zh' ? '讲台已就绪' : 'Ready to record'}</p>
+                  <div className="w-20 h-20 rounded-full bg-teal-500/20 border-2 border-teal-500/50 flex items-center justify-center mx-auto mb-4">
+                    <Mic className="w-8 h-8 text-teal-400" />
+                  </div>
+                  <p className="text-gray-400 text-sm">
+                    {language === 'zh' ? '讲台已就绪' : 'Ready to record'}
+                  </p>
                 </div>
               </div>
             )}
@@ -346,6 +389,41 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
               </div>
             )}
 
+            {/* 举手提示框 */}
+            {raisedHand && (
+              <div className="absolute top-1/4 right-24 bg-gray-900/95 border border-amber-500/50 px-5 py-4 rounded-2xl flex flex-col items-center shadow-[0_0_30px_rgba(245,158,11,0.2)] animate-fade-in-down z-30">
+                <div className="relative">
+                  <Hand className="w-10 h-10 text-amber-400 mb-2 animate-bounce" />
+                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full font-bold">1</span>
+                </div>
+                <span className="text-white font-bold mb-1">
+                  {personaData[raisedHand.persona].label.split(' ')[0]} 正在举手
+                </span>
+                <span className="text-gray-400 text-xs mb-4">有疑问需要解答</span>
+                
+                <div className="flex gap-2 w-full">
+                  <button 
+                    onClick={handleCallOnStudent} 
+                    className="flex-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors"
+                  >
+                    点名回答
+                  </button>
+                  <button 
+                    onClick={handleIgnoreHand} 
+                    className="px-3 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white text-xs font-bold py-2 rounded-lg transition-colors"
+                  >
+                    忽略
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {resolvedToast && (
+              <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-green-500/90 border border-green-400 backdrop-blur-md text-white px-6 py-2 rounded-full text-sm font-bold shadow-xl flex items-center gap-2 z-30 animate-fade-in-down">
+                <CheckCircle2 className="w-5 h-5" /> {resolvedToast}
+              </div>
+            )}
+
             {isAISpeaking && (
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 backdrop-blur-md text-white px-6 py-3 rounded-full text-sm font-medium shadow-2xl flex items-center gap-3 z-20">
                 <div className="flex gap-1">
@@ -353,7 +431,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
                   <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
                   <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                 </div>
-                {personaData[currentSpeakingPersona].label.split(' ')[0]} 正在举手提问...
+                {personaData[currentSpeakingPersona].label.split(' ')[0]} 正在提问...
               </div>
             )}
 
@@ -361,16 +439,17 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
               {PERSONA_ORDER.filter(pId => selectedPersonas.includes(pId)).map(pId => {
                 const p = personaData[pId];
                 const isThisSpeaking = isAISpeaking && currentSpeakingPersona === pId;
+                const isThisRaising = raisedHand?.persona === pId;
                 return (
-                  <div key={pId} className={`w-36 bg-gray-900/90 backdrop-blur-sm rounded-xl border p-2 flex items-center justify-between transition-all ${isThisSpeaking ? `border-${p.color.split('-')[1]}-400 shadow-[0_0_15px_rgba(255,255,255,0.2)]` : 'border-gray-700 opacity-80'}`}>
+                  <div key={pId} className={`w-36 bg-gray-900/90 backdrop-blur-sm rounded-xl border p-2 flex items-center justify-between transition-all ${(isThisSpeaking || isThisRaising) ? `border-${p.color.split('-')[1]}-400 shadow-[0_0_15px_rgba(255,255,255,0.2)]` : 'border-gray-700 opacity-80'}`}>
                     <div className="flex items-center gap-2 overflow-hidden">
-                      <div className={`w-7 h-7 rounded-full flex flex-shrink-0 items-center justify-center ${isThisSpeaking ? p.bg : 'bg-gray-800'} ${p.color}`}>
-                        {p.icon}
+                      <div className={`w-7 h-7 rounded-full flex flex-shrink-0 items-center justify-center ${(isThisSpeaking || isThisRaising) ? p.bg : 'bg-gray-800'} ${p.color}`}>
+                        {isThisRaising ? <Hand className="w-3.5 h-3.5" /> : p.icon}
                       </div>
                       <div className="text-left overflow-hidden">
                         <p className="text-white text-[11px] font-bold truncate">{p.label.split(' ')[0]}</p>
-                        <p className={`text-[9px] ${isThisSpeaking ? p.color : 'text-gray-500'}`}>
-                          {isThisSpeaking ? (language === 'zh' ? '发言中' : 'Speaking') : (language === 'zh' ? '专注听讲' : 'Listening')}
+                        <p className={`text-[9px] ${(isThisSpeaking || isThisRaising) ? p.color : 'text-gray-500'}`}>
+                          {isThisSpeaking ? '发言中' : isThisRaising ? '举手中...' : '专注听讲'}
                         </p>
                       </div>
                     </div>
@@ -401,7 +480,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
             <div className="flex items-center gap-2 mb-2">
               <div className={`w-2 h-2 rounded-full ${isListening ? 'bg-teal-400 animate-pulse' : 'bg-gray-600'}`} />
               <span className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-                {isListening ? (language === 'zh' ? '实时字幕生成中' : 'Live Transcription') : (language === 'zh' ? '授课字幕记录' : 'Transcription')}
+                {isListening ? '实时字幕生成中' : '授课字幕记录'}
               </span>
             </div>
             <p className="text-gray-200 text-sm leading-relaxed">
@@ -413,11 +492,11 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
           <div className="flex gap-3 justify-center">
             {!isRecording ? (
               <button onClick={startRecording} disabled={isProcessing} className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-teal-500/25 active:scale-95">
-                <Circle className="w-4 h-4" /> {hasStarted ? (language === 'zh' ? '重新开始授课' : 'Restart') : (language === 'zh' ? '开始讲课' : 'Start Teaching')}
+                <Circle className="w-4 h-4" /> {hasStarted ? '重新开始授课' : '开始讲课'}
               </button>
             ) : (
               <button onClick={stopRecording} className="flex items-center gap-2 bg-red-500 hover:bg-red-400 text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-red-500/25 active:scale-95">
-                <Square className="w-4 h-4 fill-current" /> {language === 'zh' ? '结束本次讲课' : 'End Session'}
+                <Square className="w-4 h-4 fill-current" /> 结束本次讲课
               </button>
             )}
           </div>
@@ -427,10 +506,11 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
           {!hasStarted && (
             <div className="bg-gray-900/60 border border-teal-500/30 rounded-xl p-4 shadow-[0_0_15px_rgba(20,184,166,0.1)]">
               <div className="flex justify-between items-center mb-3">
-                <h3 className="text-white font-semibold text-sm flex items-center gap-2"><UserCog className="w-4 h-4 text-teal-400" />{language === 'zh' ? '邀请虚拟听众' : 'Invite Audience'}</h3>
+                <h3 className="text-white font-semibold text-sm flex items-center gap-2">
+                  <UserCog className="w-4 h-4 text-teal-400" />邀请虚拟听众
+                </h3>
                 {isPro && <span title="Pro Active"><Crown className="w-4 h-4 text-amber-400" /></span>}
               </div>
-              
               <div className="space-y-2 mb-4">
                 {PERSONA_ORDER.map(pId => {
                   const p = personaData[pId];
@@ -443,11 +523,11 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
                   );
                 })}
               </div>
-
               <div>
-                <label className="text-xs text-gray-400 mb-1.5 block">{language === 'zh' ? '上传参考教材/大纲 (.txt)' : 'Knowledge Base (.txt)'}</label>
+                <label className="text-xs text-gray-400 mb-1.5 block">上传参考教材/大纲 (.txt)</label>
                 <label htmlFor="kb-upload" className="flex items-center justify-center gap-2 w-full bg-gray-800 border border-gray-700 hover:border-teal-500/50 border-dashed text-gray-400 text-sm rounded-lg px-3 py-2.5 cursor-pointer transition-colors">
-                  <Upload className="w-4 h-4" /><span className="truncate max-w-[150px]">{kbFileName || (language === 'zh' ? '点击上传文档' : 'Upload File')}</span>
+                  <Upload className="w-4 h-4" />
+                  <span className="truncate max-w-[150px]">{kbFileName || '点击上传文档'}</span>
                   <input id="kb-upload" name="kb-upload" type="file" accept=".txt,.md" className="hidden" onChange={handleFileUpload} />
                 </label>
               </div>
@@ -456,10 +536,10 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
           <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4 flex-1 overflow-hidden flex flex-col">
             <h3 className="text-white font-semibold text-sm mb-3 flex items-center gap-2">
-              <Volume2 className="w-4 h-4 text-amber-400" /> {language === 'zh' ? '课堂互动记录' : 'Classroom Q&A'}
+              <Volume2 className="w-4 h-4 text-amber-400" /> 课堂互动记录
             </h3>
             {aiInteractions.length === 0 ? (
-              <p className="text-gray-600 text-xs italic">{language === 'zh' ? '虚拟听众将在您讲解停顿时举手提问...' : 'Audience will ask questions...'}</p>
+              <p className="text-gray-600 text-xs italic">讲到痛点时，学生会举手发问...</p>
             ) : (
               <div className="flex flex-col gap-3 overflow-y-auto pr-1">
                 {aiInteractions.map((interaction, i) => {
@@ -479,6 +559,28 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         </div>
       </div>
 
+      {showPublishDialog && (
+        <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-[150] p-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 max-w-md w-full shadow-2xl relative">
+            <h3 className="text-2xl font-bold text-white mb-2 text-center">🎉 授课录制完成！</h3>
+            <p className="text-gray-400 text-center mb-6 text-sm">
+              请选择您的课程发布方式：
+            </p>
+            <div className="flex flex-col gap-3">
+              <button onClick={() => handleConfirmPublish(true, false)} className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-500 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-teal-500/20 active:scale-95">
+                <Globe className="w-5 h-5" /> 公开分享至大厅 (免费)
+              </button>
+              <button onClick={() => isPro ? handleConfirmPublish(true, true) : setShowPricingModal(true)} className={`w-full flex items-center justify-center gap-2 font-bold py-3 rounded-xl transition-all active:scale-95 ${isPro ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-gray-800 text-gray-500 border border-gray-700'}`}>
+                <Crown className="w-5 h-5" /> 设为付费专属课程 {isPro ? '' : '(需 Pro 解锁)'}
+              </button>
+              <button onClick={() => handleConfirmPublish(false, false)} className="w-full flex items-center justify-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-300 hover:text-white font-bold py-3 rounded-xl transition-all active:scale-95 mt-2">
+                <LockKeyhole className="w-5 h-5 text-gray-400" /> 仅存为个人复盘 (不公开)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showBioModal && (
         <div className="fixed inset-0 bg-gray-950/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4" onClick={() => setShowBioModal(null)}>
           <div className={`bg-gray-900 border ${personaData[showBioModal].border} rounded-2xl p-6 max-w-sm w-full shadow-2xl relative`} onClick={e => e.stopPropagation()}>
@@ -497,38 +599,24 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       )}
 
       {showPricingModal && (
-        <div className="fixed inset-0 bg-gray-950/90 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+        <div className="fixed inset-0 bg-gray-950/90 backdrop-blur-sm flex items-center justify-center z-[250] p-4">
           <div className="bg-gray-900 border border-gray-800 rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col relative">
             <div className="p-6 border-b border-gray-800 flex justify-between items-center bg-gray-900/80">
-              <h2 className="text-2xl font-bold text-white flex items-center gap-2"><Crown className="w-6 h-6 text-amber-400" />{language === 'zh' ? '升级至 Pro 教育版' : 'Upgrade to Pro'}</h2>
+              <h2 className="text-2xl font-bold text-white flex items-center gap-2"><Crown className="w-6 h-6 text-amber-400" />升级至 Pro 教育版</h2>
               <button onClick={() => setShowPricingModal(false)} className="text-gray-500 hover:text-white transition-colors"><X className="w-6 h-6" /></button>
             </div>
             <div className="p-8 grid grid-cols-1 md:grid-cols-3 gap-6 bg-gray-950">
               <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col">
-                <h3 className="text-xl font-bold text-gray-300 mb-2">{language === 'zh' ? '基础版' : 'Basic'}</h3>
+                <h3 className="text-xl font-bold text-gray-300 mb-2">基础版</h3>
                 <p className="text-3xl font-extrabold text-white mb-6">¥0<span className="text-sm text-gray-500 font-normal"> / 永久</span></p>
-                <ul className="space-y-4 mb-8 flex-1 text-sm text-gray-400"><li>✓ 基础求知者听众互动</li><li>✓ 无限次在线试讲录制</li></ul>
-                <button disabled className="w-full bg-gray-800 text-gray-500 font-bold py-3 rounded-xl cursor-not-allowed">{language === 'zh' ? '当前版本' : 'Current Plan'}</button>
+                <button disabled className="w-full bg-gray-800 text-gray-500 font-bold py-3 rounded-xl cursor-not-allowed mt-auto">当前版本</button>
               </div>
               <div className="bg-gradient-to-b from-amber-500/10 to-gray-900 border-2 border-amber-500/50 rounded-2xl p-6 flex flex-col relative transform md:scale-105 z-10">
                 <div className="absolute top-0 left-1/2 -translate-x-1/2 bg-amber-500 text-black text-[10px] font-bold px-3 py-1 rounded-b-lg tracking-wider">最受欢迎</div>
-                <h3 className="text-xl font-bold text-amber-400 mb-2 mt-2">{language === 'zh' ? '月度 Pro' : 'Monthly Pro'}</h3>
+                <h3 className="text-xl font-bold text-amber-400 mb-2 mt-2">月度 Pro</h3>
                 <p className="text-3xl font-extrabold text-white mb-6">¥10<span className="text-sm text-gray-500 font-normal"> / 月</span></p>
-                <ul className="space-y-4 mb-8 flex-1 text-sm text-gray-300">
-                  <li><span className="text-amber-400 font-bold">✓ 解锁多视角虚拟课堂互动</span></li>
-                  <li>✓ 专属教材与知识库上传</li>
-                  <li>✓ 优质课程视频云端存储</li>
-                </ul>
-                <button onClick={() => handlePayment('monthly')} disabled={isSimulatingPayment} className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 text-white font-bold py-3 rounded-xl shadow-lg transition-all flex justify-center">
-                  {isSimulatingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : (language === 'zh' ? '立即开通 (模拟)' : 'Subscribe')}
-                </button>
-              </div>
-              <div className="bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col">
-                <h3 className="text-xl font-bold text-gray-300 mb-2">{language === 'zh' ? '年度 Pro' : 'Yearly Pro'}</h3>
-                <p className="text-3xl font-extrabold text-white mb-6">¥100<span className="text-sm text-gray-500 font-normal"> / 年</span></p>
-                <ul className="space-y-4 mb-8 flex-1 text-sm text-gray-400"><li>✓ 包含月度所有教育特权</li><li><span className="text-teal-400">✓ 节省 16% 的学习成本</span></li></ul>
-                <button onClick={() => handlePayment('yearly')} disabled={isSimulatingPayment} className="w-full bg-gray-800 hover:bg-gray-700 text-white font-bold py-3 rounded-xl transition-all flex justify-center border border-gray-700">
-                  {isSimulatingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : (language === 'zh' ? '按年开通 (模拟)' : 'Subscribe Yearly')}
+                <button onClick={() => handlePayment('monthly')} disabled={isSimulatingPayment} className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 text-white font-bold py-3 rounded-xl shadow-lg transition-all flex justify-center mt-auto">
+                  {isSimulatingPayment ? <Loader2 className="w-5 h-5 animate-spin" /> : '立即开通'}
                 </button>
               </div>
             </div>
@@ -537,14 +625,14 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       )}
 
       {isProcessing && (
-        <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-50">
+        <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-[300]">
           <div className="bg-gray-900 border border-gray-700 rounded-2xl p-8 text-center shadow-2xl">
             <Loader2 className="w-12 h-12 text-teal-400 animate-spin mx-auto mb-4" />
-            <p className="text-white font-semibold">{language === 'zh' ? '正在整理课堂录像与分析报告...' : 'Generating Report...'}</p>
+            <p className="text-white font-semibold">正在计算教学得分并生成报告...</p>
           </div>
         </div>
       )}
-      {showAuthModal && <AuthPage onSuccess={() => { setShowAuthModal(false); if (pendingPublishData) publishSession(pendingPublishData.blob, pendingPublishData.duration); else if (pendingUpgrade) { setPendingUpgrade(false); setShowPricingModal(true); } }} onCancel={() => { setShowAuthModal(false); setPendingUpgrade(false); }} />}
+      {showAuthModal && <AuthPage onSuccess={() => { setShowAuthModal(false); if (pendingPublishData) publishSession(pendingPublishData.blob, pendingPublishData.duration, pendingPublishData.isPublic, pendingPublishData.isPaid); else if (pendingUpgrade) { setPendingUpgrade(false); setShowPricingModal(true); } }} onCancel={() => { setShowAuthModal(false); setPendingUpgrade(false); }} />}
     </div>
   );
 }

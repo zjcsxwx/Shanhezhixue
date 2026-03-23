@@ -5,6 +5,8 @@ import RecordingPage from './pages/RecordingPage';
 import ReportPage from './pages/ReportPage';
 import DashboardPage from './pages/DashboardPage';
 import WatchPage from './pages/WatchPage';
+// 🚨 引入新建的通知中心页面
+import NotificationsPage from './pages/NotificationsPage';
 import { Languages } from 'lucide-react';
 
 function AppRouter() {
@@ -27,11 +29,13 @@ function AppRouter() {
         </span>
       </button>
 
+      {/* 🚨 注册路由 */}
       {currentPage === 'recording' && <RecordingPage />}
       {currentPage === 'report' && <ReportPage />}
       {currentPage === 'dashboard' && <DashboardPage />}
       {currentPage === 'watch' && <WatchPage />}
       {currentPage === 'home' && <HomePage />}
+      {currentPage === 'notifications' && <NotificationsPage />}
     </>
   );
 }
