@@ -38,13 +38,14 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [kbFileName, setKbFileName] = useState('');
 
-  const [lastQuestion, setLastQuestion] = useState<string | null>(null);
+  // 🚨 修复死循环的关键 Ref，用于静默记录已生成的废话问题
+  const lastGeneratedQuestionRef = useRef<string | null>(null);
+  
   const [resolvedCount, setResolvedCount] = useState(0);
   const [raisedHand, setRaisedHand] = useState<{ persona: string, question: string, context: string } | null>(null);
   const [resolvedToast, setResolvedToast] = useState<string | null>(null);
   
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  // 🚨 新增：自定义标签输入状态
   const [customTagInput, setCustomTagInput] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -63,6 +64,18 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const isAISpeakingRef = useRef(false);
 
   const { transcript, interimText, isListening, isSupported: speechSupported, startListening, stopListening, resetTranscript } = useSpeechRecognition({ isRecordingRef, language });
+
+  // 🚨 录音看门狗机制：确保在没点名的情况下，语音识别不会意外中断
+  useEffect(() => {
+    let restartTimer: NodeJS.Timeout;
+    if (isRecording && !isListening && !isAISpeakingRef.current) {
+      // 如果正在录制，且系统没在播报，但麦克风悄悄关了，强制重启
+      restartTimer = setTimeout(() => {
+        if (isRecordingRef.current) startListening();
+      }, 500); 
+    }
+    return () => clearTimeout(restartTimer);
+  }, [isRecording, isListening, startListening]);
 
   useEffect(() => { setIsPro(user?.user_metadata?.is_pro || false); }, [user]);
 
@@ -108,67 +121,110 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const speakQuestionAndPauseRecognition = useCallback((question: string, context: string, activePersona: string) => {
     isAISpeakingRef.current = true; setIsAISpeaking(true); setCurrentSpeakingPersona(activePersona);
     setAIInteractions((prev) => [...prev, { timestamp: Date.now(), question, context, persona: activePersona }]);
+    
+    // 只有在明确点名后，这里才会真正停止老师的录音，交出话语权
     stopListening();
 
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(question);
-      const vSettings = personaData[activePersona].voice;
+      const vSettings = personaData[activePersona]?.voice || personaData['xiaoshan'].voice;
       utterance.rate = vSettings.rate; utterance.pitch = vSettings.pitch; utterance.lang = 'zh-CN';
       const voices = window.speechSynthesis.getVoices();
       const preferred = voices.find(v => (v.lang.startsWith('zh')) && (vSettings.type === 'male' ? (v.name.includes('Male') || v.name.includes('Yun')) : (v.name.includes('Female') || v.name.includes('Xiaoxiao')))) || voices.find(v => v.lang.startsWith('zh'));
       if (preferred) utterance.voice = preferred;
+      
       utterance.onend = () => { setIsAISpeaking(false); isAISpeakingRef.current = false; if (isRecordingRef.current) startListening(); };
       utterance.onerror = () => { setIsAISpeaking(false); isAISpeakingRef.current = false; if (isRecordingRef.current) startListening(); };
       window.speechSynthesis.speak(utterance);
     } else {
       setIsAISpeaking(false); isAISpeakingRef.current = false; if (isRecordingRef.current) startListening();
     }
-  }, [stopListening, startListening, language]);
+  }, [stopListening, startListening]);
 
   const handleCallOnStudent = () => {
     if (!raisedHand) return;
-    setLastQuestion(raisedHand.question);
     speakQuestionAndPauseRecognition(raisedHand.question, raisedHand.context, raisedHand.persona);
     setRaisedHand(null);
   };
 
-  const handleIgnoreHand = () => { setRaisedHand(null); };
+  const handleIgnoreHand = () => { 
+    // 忽略时不清理 lastGeneratedQuestionRef，这样可以防止同一个废话问题在两秒后再次弹出
+    setRaisedHand(null); 
+  };
 
   const resetTutor = useCallback(() => {
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
-    window.speechSynthesis?.cancel(); setAIInteractions([]); setRaisedHand(null); setResolvedToast(null); setResolvedCount(0); setLastQuestion(null); setIsAISpeaking(false); isAISpeakingRef.current = false; isRequestingRef.current = false; videoChunksRef.current = []; 
+    window.speechSynthesis?.cancel(); 
+    setAIInteractions([]); setRaisedHand(null); setResolvedToast(null); setResolvedCount(0); 
+    lastGeneratedQuestionRef.current = null; // 重置缓存
+    setIsAISpeaking(false); isAISpeakingRef.current = false; isRequestingRef.current = false; videoChunksRef.current = []; 
   }, []);
 
   useEffect(() => {
+    // 如果没录音、没说话、AI在播报、或者已经有人举手了，就暂停请求
     if (!isRecording || !transcript.trim() || isAISpeakingRef.current || isRequestingRef.current || raisedHand) {
       if (silenceTimerRef.current) { clearTimeout(silenceTimerRef.current); silenceTimerRef.current = null; }
       return;
     }
+    
+    // 如果当前连一个AI都没勾选，绝对不发请求，彻底杀死幽灵小山
+    if (selectedPersonas.length === 0) return;
+
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
     silenceTimerRef.current = setTimeout(async () => {
       silenceTimerRef.current = null;
       if (isAISpeakingRef.current || !isRecordingRef.current) return;
       const lastPart = transcript.slice(-LAST_CHARS).trim();
       if (lastPart.length < 8) return; 
+      
       isRequestingRef.current = true;
       try {
-        const res = await getAITutorQuestion({ transcript: lastPart, topic, language, personas: selectedPersonas as any, knowledgeBase, lastQuestion });
+        const res = await getAITutorQuestion({ 
+          transcript: lastPart, 
+          topic, 
+          language, 
+          personas: selectedPersonas as any, // 强传名单
+          knowledgeBase, 
+          lastQuestion: lastGeneratedQuestionRef.current // 传递历史问题，防止循环
+        });
+
         if (res.questions && res.questions.length > 0 && isRecordingRef.current) {
           const firstQ = res.questions[0];
+          
           if (firstQ.is_resolved) {
-             setResolvedCount(prev => prev + 1); setLastQuestion(null);
-             setResolvedToast(`✨ ${personaData[firstQ.persona || 'xiaoshan'].label.split(' ')[0]} 听懂了！`);
+             setResolvedCount(prev => prev + 1); 
+             lastGeneratedQuestionRef.current = null; // 懂了就清空上一个问题
+             const resolvedPersona = personaData[firstQ.persona] ? firstQ.persona : selectedPersonas[0];
+             setResolvedToast(`✨ ${personaData[resolvedPersona].label.split(' ')[0]} 听懂了！`);
              setTimeout(() => setResolvedToast(null), 3000);
           }
+          
           if (firstQ.question && firstQ.question !== 'PERFECT') {
-            setRaisedHand({ persona: firstQ.persona, question: firstQ.question, context: lastPart });
+            // 🚨 拦截死循环：如果生成的又是刚才那个问题，直接抛弃不弹 UI
+            if (firstQ.question === lastGeneratedQuestionRef.current) {
+               return; 
+            }
+            
+            // 🚨 拦截幽灵小山：如果后端发癫给了一个没勾选的人，强制换成当前勾选的第一个人
+            let validPersona = firstQ.persona;
+            if (!selectedPersonas.includes(validPersona) || !personaData[validPersona]) {
+               validPersona = selectedPersonas[0];
+            }
+
+            lastGeneratedQuestionRef.current = firstQ.question; // 立即登记该废话
+            setRaisedHand({ persona: validPersona, question: firstQ.question, context: lastPart });
           }
         }
-      } catch(err) {} finally { isRequestingRef.current = false; }
+      } catch(err) {
+        console.error("AI 提问失败", err);
+      } finally { 
+        isRequestingRef.current = false; 
+      }
     }, SILENCE_MS);
+    
     return () => { if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current); };
-  }, [transcript, isRecording, topic, language, selectedPersonas, knowledgeBase, lastQuestion, raisedHand]);
+  }, [transcript, isRecording, topic, language, selectedPersonas, knowledgeBase, raisedHand]);
 
   useEffect(() => {
     return () => {
@@ -233,7 +289,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     setShowPublishDialog(true);
   };
 
-  // 🚨 标签控制逻辑：点选系统标签
   const toggleTag = (tag: string) => {
     if (selectedTags.includes(tag)) {
       setSelectedTags(selectedTags.filter(t => t !== tag));
@@ -243,7 +298,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     }
   };
 
-  // 🚨 新增：添加自定义标签
   const handleAddCustomTag = () => {
     const cleanTag = customTagInput.trim().replace(/^#/, '');
     if (!cleanTag) return;
@@ -296,7 +350,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
           media_url: publicVideoUrl, user_id: user?.id,
           author_name: user?.user_metadata?.username || user?.email?.split('@')[0] || '匿名导师',
           is_published: isPublic, is_paid: isPaid, score: score, likes: 0,
-          tags: tags // 保存标签
+          tags: tags 
         }).select().single();
       if (error) throw error;
       savedId = data?.id;
@@ -338,7 +392,8 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
               </div>
             )}
             
-            {raisedHand && (
+            {/* 🚨 增加安全保护的 UI 渲染 */}
+            {raisedHand && personaData[raisedHand.persona] && (
               <div className="absolute top-1/4 right-24 bg-gray-900/95 border border-amber-500/50 px-5 py-4 rounded-2xl flex flex-col items-center shadow-[0_0_30px_rgba(245,158,11,0.2)] animate-fade-in-down z-30">
                 <div className="relative">
                   <Hand className="w-10 h-10 text-amber-400 mb-2 animate-bounce" />
@@ -359,7 +414,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
               </div>
             )}
 
-            {isAISpeaking && (
+            {isAISpeaking && personaData[currentSpeakingPersona] && (
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 backdrop-blur-md text-white px-6 py-3 rounded-full text-sm font-medium shadow-2xl flex items-center gap-3 z-20">
                 <div className="flex gap-1">
                   <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
@@ -373,6 +428,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
             <div className="absolute top-4 right-4 flex flex-col gap-2 z-20">
               {PERSONA_ORDER.filter(pId => selectedPersonas.includes(pId)).map(pId => {
                 const p = personaData[pId]; 
+                if (!p) return null;
                 const isThisSpeaking = isAISpeaking && currentSpeakingPersona === pId; 
                 const isThisRaising = raisedHand?.persona === pId;
                 return (
@@ -478,6 +534,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
               <div className="flex flex-col gap-3 overflow-y-auto pr-1">
                 {aiInteractions.map((interaction, i) => {
                   const p = personaData[interaction.persona];
+                  if(!p) return null;
                   return (
                     <div key={i} className={`bg-gray-800/50 border ${p.border} rounded-lg p-3 relative`}>
                       <div className={`flex items-center gap-1.5 mb-1 ${p.color}`}>
@@ -500,14 +557,12 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
             <h3 className="text-2xl font-bold text-white mb-2 text-center">🎉 授课录制完成！</h3>
             <p className="text-gray-400 text-center mb-6 text-sm">选择学科标签与发布方式，让知识传递更远。</p>
             
-            {/* 🚨 强化版标签选择区域 (支持自定义输入) */}
             <div className="mb-6">
               <label className="text-sm font-bold text-gray-300 mb-3 flex items-center justify-between">
                 <span className="flex items-center gap-2"><Tag className="w-4 h-4 text-teal-400" /> 课程标签</span>
                 <span className="text-xs text-gray-500 font-normal">{selectedTags.length}/3</span>
               </label>
               
-              {/* 预设标签与已选自定义标签展示 */}
               <div className="flex flex-wrap gap-2 mb-3">
                 {AVAILABLE_TAGS.map(tag => (
                   <button 
@@ -519,7 +574,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
                   </button>
                 ))}
                 
-                {/* 渲染用户输入的、非预设的自定义标签 (点击可取消) */}
                 {selectedTags.filter(t => !AVAILABLE_TAGS.includes(t)).map(tag => (
                    <button 
                      key={tag} 
@@ -531,7 +585,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
                 ))}
               </div>
 
-              {/* 自定义标签输入框 */}
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -569,7 +622,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       )}
 
       {/* 弹窗占位符 */}
-      {showBioModal && (
+      {showBioModal && personaData[showBioModal] && (
         <div className="fixed inset-0 bg-gray-950/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4" onClick={() => setShowBioModal(null)}>
           <div className={`bg-gray-900 border ${personaData[showBioModal].border} rounded-2xl p-6 max-w-sm w-full shadow-2xl relative`} onClick={e => e.stopPropagation()}>
             <button onClick={() => setShowBioModal(null)} className="absolute top-4 right-4 text-gray-500 hover:text-white"><X className="w-5 h-5" /></button>
