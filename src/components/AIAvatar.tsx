@@ -1,38 +1,22 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 
-/**
- * focus: 专注状态，对应蓝色边框
- * raised: 举手状态，对应绿色边框
- * speaking: 发言状态，对应橙色边框
- */
-export type AvatarState = 'focus' | 'raised' | 'speaking';
-
 type Role = 'tutor' | 'student';
 
 interface AIAvatarProps {
   role: Role;
   topic?: string;
   hasStarted: boolean;
-  avatarUrl?: string; // 外部根据状态传入对应的图片URL
-  label?: string;     // AI学生的名称
-  state?: AvatarState; // 当前状态
+  avatarUrl?: string; // 🚨 新增：真实的头像URL
+  label?: string;     // 🚨 新增：支持传入自定义名字
 }
 
-export default function AIAvatar({ 
-  role, 
-  topic = '这个知识点', 
-  hasStarted, 
-  avatarUrl, 
-  label,
-  state = 'focus' 
-}: AIAvatarProps) {
+export default function AIAvatar({ role, topic = '这个知识点', hasStarted, avatarUrl, label }: AIAvatarProps) {
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const hasSpokenRef = useRef(false);
 
-  // 当图片地址更换时，重置错误状态
   useEffect(() => {
     setImageLoadFailed(false);
   }, [avatarUrl]);
@@ -63,9 +47,9 @@ export default function AIAvatar({
       window.removeEventListener('mousemove', handleMouseMove);
       cancelAnimationFrame(rafId);
     };
-  }, []);
+  },[]);
 
-  // 2. TTS 语音播报逻辑（保持绝对不可破坏）
+  // 2. TTS 语音播报逻辑（保持绝对不变）
   useEffect(() => {
     if (hasStarted && !hasSpokenRef.current) {
       hasSpokenRef.current = true;
@@ -92,46 +76,29 @@ export default function AIAvatar({
     if (!hasStarted) hasSpokenRef.current = false;
   }, [hasStarted, role, topic]);
 
-  // 3. 状态视觉配置
-  const stateStyles = {
-    focus: {
-      borderColor: 'border-blue-500',
-      glow: 'shadow-[0_0_20px_rgba(59,130,246,0.5)]',
-      labelBg: 'bg-blue-600/80'
-    },
-    raised: {
-      borderColor: 'border-green-500',
-      glow: 'shadow-[0_0_25px_rgba(34,197,94,0.6)]',
-      labelBg: 'bg-green-600/80'
-    },
-    speaking: {
-      borderColor: 'border-orange-500',
-      glow: 'shadow-[0_0_30px_rgba(249,115,22,0.7)]',
-      labelBg: 'bg-orange-600/80'
-    }
-  };
-
-  const currentStyle = stateStyles[state];
   const uiLabel = label || (role === 'tutor' ? '雅思导师' : 'AI 学生');
+  const borderColor = role === 'tutor' ? 'border-indigo-400' : 'border-teal-400';
 
-  // 2.5D 全息翻转计算
-  const rotateX = mousePosition.y * -20; 
-  const rotateY = mousePosition.x * 20;  
-  const translateX = mousePosition.x * 8; 
+  // 🚨 核心：计算 2.5D 全息翻转角度和位移
+  // 通过 rotateX 和 rotateY 让静态的真实图片像人脸一样“转头”看向鼠标
+  const rotateX = mousePosition.y * -20; // 抬头低头
+  const rotateY = mousePosition.x * 20;  // 左右转头
+  const translateX = mousePosition.x * 8; // 轻微水平平移
   const translateY = mousePosition.y * 8;
 
   return (
     <div className="flex flex-col items-center select-none pointer-events-none">
-      {/* 动态角色标签：背景色随状态变化，增加呼吸感 */}
-      <span className={`text-white text-[10px] font-bold mb-2 px-2.5 py-0.5 rounded-full backdrop-blur-md shadow-lg transition-colors duration-500 ${currentStyle.labelBg}`}>
+      <span className="text-white text-[10px] font-bold mb-2 px-2.5 py-0.5 bg-black/60 rounded-full backdrop-blur-md shadow-lg">
         {uiLabel}
       </span>
       
       {/* 3D 视差容器 */}
-      <div className="relative w-20 h-20 perspective-[800px]">
+      <div 
+        className="relative w-20 h-20 perspective-[800px]"
+      >
         <div 
           ref={containerRef}
-          className={`w-full h-full rounded-full border-[3px] overflow-hidden transition-all duration-500 ease-out ${currentStyle.borderColor} ${currentStyle.glow}`}
+          className={`w-full h-full rounded-full border-[3px] ${borderColor} shadow-[0_10px_30px_rgba(0,0,0,0.5)] overflow-hidden transition-transform duration-75 ease-out`}
           style={{ 
             transform: `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateX(${translateX}px) translateY(${translateY}px) scale(1.05)`,
             transformStyle: 'preserve-3d'
@@ -142,23 +109,18 @@ export default function AIAvatar({
              <img 
                src={avatarUrl} 
                alt={uiLabel}
-               className="w-full h-full object-cover scale-110 transition-opacity duration-300" 
+               className="w-full h-full object-cover scale-110" 
                onError={() => setImageLoadFailed(true)}
              />
           ) : (
-             // 降级占位图
-             <div className={`w-full h-full bg-gradient-to-br ${role === 'tutor' ? 'from-indigo-500 to-purple-600' : 'from-slate-700 to-slate-900'} flex items-center justify-center`}>
+             // 降级兜底图：如果没传URL，给一个带渐变色的几何占位
+             <div className={`w-full h-full bg-gradient-to-br ${role === 'tutor' ? 'from-indigo-400 to-purple-600' : 'from-teal-400 to-green-600'} flex items-center justify-center`}>
                <span className="text-white font-bold text-2xl">{uiLabel.slice(0,1)}</span>
              </div>
           )}
           
-          {/* 全息反光层：增强 2.5D 质感 */}
-          <div className="absolute inset-0 bg-gradient-to-tr from-white/10 via-transparent to-white/5 mix-blend-overlay"></div>
-          
-          {/* 状态叠加层：如果是发言状态，增加一个微弱的波纹效果 */}
-          {state === 'speaking' && (
-            <div className="absolute inset-0 border-4 border-orange-400/20 rounded-full animate-ping"></div>
-          )}
+          {/* 模拟全息反光层 */}
+          <div className="absolute inset-0 bg-gradient-to-tr from-white/10 to-transparent mix-blend-overlay"></div>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { Brain, X } from 'lucide-react';
+import { BookOpen, X } from 'lucide-react';
 import TeachingRecorder from '../components/TeachingRecorder';
 import { useSession } from '../context/SessionContext';
 
@@ -6,28 +6,28 @@ export default function RecordingPage() {
   const { topic, navigate } = useSession();
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white flex flex-col">
-      <header className="flex items-center justify-between px-6 py-4 border-b border-gray-800/50 flex-shrink-0">
+    <div className="min-h-screen bg-bgLight text-textDark flex flex-col">
+      <header className="flex items-center justify-between px-6 py-4 border-b border-borderSoft flex-shrink-0 bg-white/80 backdrop-blur-md shadow-sm">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-teal-500/20 border border-teal-500/40 flex items-center justify-center">
-            <Brain className="w-4 h-4 text-teal-400" />
+          <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center">
+            <BookOpen className="w-5 h-5 text-accent" />
           </div>
-          <span className="font-bold text-white text-lg tracking-tight">FeynmanAI</span>
+          <span className="font-bold text-white text-lg tracking-tight text-textDark">山河大学</span>
         </div>
 
         <div className="flex-1 mx-8">
-          <p className="text-center text-sm text-gray-400">
-            Teaching:{' '}
-            <span className="text-white font-semibold">{topic}</span>
+          <p className="text-center text-sm text-textLight">
+            正在分享:{' '}
+            <span className="text-textDark font-semibold">{topic}</span>
           </p>
         </div>
 
         <button
           onClick={() => navigate('home')}
-          className="flex items-center gap-1.5 text-gray-500 hover:text-white transition-colors text-sm"
+          className="flex items-center gap-1.5 text-textLight hover:text-textDark hover:bg-lightPink px-3 py-2 rounded-full transition-all text-sm"
         >
           <X className="w-4 h-4" />
-          Exit
+          返回
         </button>
       </header>
 

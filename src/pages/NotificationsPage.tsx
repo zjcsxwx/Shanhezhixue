@@ -111,23 +111,23 @@ export default function NotificationsPage() {
 
   const getIconForType = (type: MessageType) => {
     switch (type) {
-      case 'dm': return <Mail className="w-5 h-5 text-blue-400" />;
-      case 'system': return <Bell className="w-5 h-5 text-amber-400" />;
+      case 'dm': return <Mail className="w-5 h-5 text-accent" />;
+      case 'system': return <Bell className="w-5 h-5 text-softOrange" />;
       case 'like': return <Heart className="w-5 h-5 text-red-400 fill-red-400/20" />;
-      case 'comment': return <MessageSquare className="w-5 h-5 text-teal-400" />;
-      default: return <Bell className="w-5 h-5 text-gray-400" />;
+      case 'comment': return <MessageSquare className="w-5 h-5 text-accent" />;
+      default: return <Bell className="w-5 h-5 text-textLight" />;
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white flex flex-col font-sans">
-      <header className="px-4 md:px-8 py-4 border-b border-gray-800/50 flex items-center justify-between bg-gray-900/50 sticky top-0 z-20 backdrop-blur-md">
+    <div className="min-h-screen bg-bgLight text-textDark flex flex-col font-sans">
+      <header className="px-4 md:px-8 py-4 border-b border-borderSoft flex items-center justify-between bg-white/80 sticky top-0 z-20 backdrop-blur-md shadow-sm">
         <div className="flex items-center gap-4">
-          <button onClick={() => navigate('home')} className="p-2 -ml-2 text-gray-400 hover:text-white transition-colors rounded-full hover:bg-gray-800">
+          <button onClick={() => navigate('home')} className="p-2 -ml-2 text-textLight hover:text-textDark transition-colors rounded-full hover:bg-lightPink">
             <ArrowLeft className="w-5 h-5 md:w-6 md:h-6" />
           </button>
           <h1 className="font-bold text-lg md:text-xl flex items-center gap-2">
-            <Bell className="w-5 h-5 text-teal-400" />
+            <Bell className="w-5 h-5 text-accent" />
             {language === 'zh' ? '消息与通知中心' : 'Notifications'}
           </h1>
         </div>
@@ -135,7 +135,7 @@ export default function NotificationsPage() {
         {messages.some(m => !m.is_read) && (
           <button 
             onClick={markAllAsRead}
-            className="flex items-center gap-1.5 text-xs md:text-sm text-gray-400 hover:text-teal-400 transition-colors font-medium bg-gray-900 px-3 py-1.5 rounded-full border border-gray-800"
+            className="flex items-center gap-1.5 text-xs md:text-sm text-accent hover:text-accent/80 transition-colors font-medium bg-lightPink px-3 py-1.5 rounded-full border border-accent/30"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span className="hidden sm:inline">{language === 'zh' ? '全部标为已读' : 'Mark all as read'}</span>
@@ -146,25 +146,25 @@ export default function NotificationsPage() {
       <main className="flex-1 w-full max-w-4xl mx-auto p-4 md:p-6">
         
         {/* 筛选 Tabs */}
-        <div className="flex items-center gap-2 mb-6 border-b border-gray-800 pb-4 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 mb-6 border-b border-borderSoft pb-4 overflow-x-auto no-scrollbar">
           <button 
             onClick={() => setFilter('all')} 
-            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap ${filter === 'all' ? 'bg-gray-800 text-white shadow-sm border border-gray-700' : 'text-gray-500 hover:text-gray-300 hover:bg-gray-900'}`}
+            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap ${filter === 'all' ? 'bg-bgLight text-textDark shadow-sm border border-borderSoft' : 'text-textLight hover:text-textDark hover:bg-lightPink'}`}
           >
             {language === 'zh' ? '全部消息' : 'All'}
           </button>
           <button 
             onClick={() => setFilter('unread')} 
-            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${filter === 'unread' ? 'bg-teal-500/10 text-teal-400 shadow-sm border border-teal-500/20' : 'text-gray-500 hover:text-gray-300 hover:bg-gray-900'}`}
+            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${filter === 'unread' ? 'bg-accent/10 text-accent shadow-sm border border-accent/30' : 'text-textLight hover:text-textDark hover:bg-lightPink'}`}
           >
             {language === 'zh' ? '未读' : 'Unread'}
             {messages.filter(m => !m.is_read).length > 0 && (
-              <span className="w-2 h-2 rounded-full bg-teal-500"></span>
+              <span className="w-2 h-2 rounded-full bg-accent"></span>
             )}
           </button>
           <button 
             onClick={() => setFilter('dm')} 
-            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap ${filter === 'dm' ? 'bg-blue-500/10 text-blue-400 shadow-sm border border-blue-500/20' : 'text-gray-500 hover:text-gray-300 hover:bg-gray-900'}`}
+            className={`px-4 py-2 rounded-full text-sm font-bold transition-all whitespace-nowrap ${filter === 'dm' ? 'bg-accent/10 text-accent shadow-sm border border-accent/30' : 'text-textLight hover:text-textDark hover:bg-lightPink'}`}
           >
             {language === 'zh' ? '学术探讨 (私信)' : 'Direct Messages'}
           </button>
@@ -172,17 +172,17 @@ export default function NotificationsPage() {
 
         {/* 消息列表 */}
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-teal-500">
+          <div className="flex flex-col items-center justify-center py-20 text-accent">
             <Loader2 className="w-10 h-10 animate-spin mb-4" />
             <p>{language === 'zh' ? '正在加载信箱...' : 'Loading...'}</p>
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-32 bg-gray-900/30 rounded-3xl border border-gray-800 border-dashed">
-            <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mb-4">
-              <Bell className="w-8 h-8 text-gray-600" />
+          <div className="flex flex-col items-center justify-center py-32 bg-white/50 rounded-3xl border border-borderSoft border-dashed">
+            <div className="w-16 h-16 bg-lightPink rounded-full flex items-center justify-center mb-4">
+              <Bell className="w-8 h-8 text-textLight" />
             </div>
-            <p className="text-gray-400 font-medium">{language === 'zh' ? '信箱空空如也' : 'No messages yet'}</p>
-            <p className="text-gray-500 text-sm mt-2">{language === 'zh' ? '发布优质课程，吸引更多探讨吧！' : 'Publish great content to get interactions!'}</p>
+            <p className="text-textLight font-medium">{language === 'zh' ? '信箱空空如也' : 'No messages yet'}</p>
+            <p className="text-textLight/70 text-sm mt-2">{language === 'zh' ? '发布优质课程，吸引更多探讨吧！' : 'Publish great content to get interactions!'}</p>
           </div>
         ) : (
           <div className="space-y-3 md:space-y-4">
@@ -190,53 +190,47 @@ export default function NotificationsPage() {
               <div 
                 key={msg.id}
                 onClick={() => handleMessageClick(msg)}
-                className={`relative group flex items-start gap-3 md:gap-4 p-4 md:p-5 rounded-2xl border transition-all cursor-pointer ${msg.is_read ? 'bg-gray-900/50 border-gray-800 hover:bg-gray-900' : 'bg-gray-800/80 border-teal-500/30 shadow-[0_4px_20px_rgba(20,184,166,0.05)] hover:bg-gray-800'}`}
+                className={`relative group flex items-start gap-3 md:gap-4 p-4 md:p-5 rounded-2xl border transition-all cursor-pointer ${msg.is_read ? 'bg-white border-borderSoft hover:border-accent/30 hover:shadow-soft' : 'bg-lightPink/50 border-accent/30 shadow-soft'}`}
               >
-                {/* 未读小红点 (大屏) */}
-                {!msg.is_read && <div className="absolute top-1/2 -left-2 -translate-y-1/2 w-2 h-2 rounded-full bg-teal-500 hidden md:block"></div>}
+                {!msg.is_read && <div className="absolute top-1/2 -left-2 -translate-y-1/2 w-2 h-2 rounded-full bg-accent hidden md:block"></div>}
                 
-                {/* 消息图标/头像 */}
                 <div className="flex-shrink-0 relative">
                   {msg.type === 'dm' && msg.sender_avatar ? (
-                    <img src={msg.sender_avatar} alt="avatar" className="w-10 h-10 md:w-12 md:h-12 rounded-full border border-gray-700 object-cover" />
+                    <img src={msg.sender_avatar} alt="avatar" className="w-10 h-10 md:w-12 md:h-12 rounded-full border border-borderSoft object-cover" />
                   ) : (
-                    <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-gray-800 flex items-center justify-center border border-gray-700">
+                    <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-lightPink flex items-center justify-center border border-accent/20">
                       {getIconForType(msg.type)}
                     </div>
                   )}
-                  {/* 未读小红点 (小屏) */}
-                  {!msg.is_read && <div className="absolute 0 top-0 right-0 w-3 h-3 rounded-full bg-teal-500 border-2 border-gray-900 md:hidden"></div>}
+                  {!msg.is_read && <div className="absolute top-0 right-0 w-3 h-3 rounded-full bg-accent border-2 border-white md:hidden"></div>}
                 </div>
 
-                {/* 消息内容 */}
                 <div className="flex-1 min-w-0 pr-8">
                   <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm md:text-base font-bold text-gray-200 truncate">
+                    <p className="text-sm md:text-base font-bold text-textDark truncate">
                       {msg.type === 'system' ? (language === 'zh' ? '山河大学系统通知' : 'System Notice') : msg.sender_name}
                     </p>
-                    <span className="text-[10px] md:text-xs text-gray-500 whitespace-nowrap ml-2">
+                    <span className="text-[10px] md:text-xs text-textLight whitespace-nowrap ml-2">
                       {new Date(msg.created_at).toLocaleDateString()} {new Date(msg.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                     </span>
                   </div>
                   
-                  <p className={`text-sm md:text-base leading-relaxed ${msg.is_read ? 'text-gray-400' : 'text-gray-200'}`}>
+                  <p className={`text-sm md:text-base leading-relaxed ${msg.is_read ? 'text-textLight' : 'text-textDark'}`}>
                     {msg.content}
                   </p>
 
-                  {/* 如果关联了视频，显示可跳转提示 */}
                   {msg.related_entity_id && (msg.type === 'like' || msg.type === 'comment') && (
-                    <p className="text-xs text-teal-500 mt-2 font-medium flex items-center gap-1">
+                    <p className="text-xs text-accent mt-2 font-medium flex items-center gap-1">
                       <PlayCircle className="w-3.5 h-3.5" /> {language === 'zh' ? '点击前往查看课程' : 'Click to view session'}
                     </p>
                   )}
                 </div>
 
-                {/* 操作按钮 */}
                 <div className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                   {!msg.is_read && (
                     <button 
                       onClick={(e) => { e.stopPropagation(); markAsRead(msg.id); }}
-                      className="p-1.5 md:p-2 bg-gray-900 text-teal-400 rounded-full hover:bg-teal-500/20 transition-colors"
+                      className="p-1.5 md:p-2 bg-bgLight text-accent rounded-full hover:bg-accent/10 transition-colors"
                       title={language === 'zh' ? '标为已读' : 'Mark read'}
                     >
                       <Check className="w-4 h-4" />
@@ -244,7 +238,7 @@ export default function NotificationsPage() {
                   )}
                   <button 
                     onClick={(e) => { e.stopPropagation(); deleteMessage(msg.id); }}
-                    className="p-1.5 md:p-2 bg-gray-900 text-red-400 rounded-full hover:bg-red-500/20 transition-colors"
+                    className="p-1.5 md:p-2 bg-bgLight text-red-400 rounded-full hover:bg-red-50 transition-colors"
                     title={language === 'zh' ? '删除' : 'Delete'}
                   >
                     <Trash2 className="w-4 h-4" />
