@@ -1,5 +1,8 @@
-const SK_KEY = 'sk-ceuivauwaibnzqstecufjgehuupsdevqimmfleygbqshfoph'; 
-const API_URL = 'https://api.siliconflow.cn/v1/chat/completions';
+const SK_KEY = ((import.meta as ImportMeta & { env?: { VITE_SILICONFLOW_API_KEY?: string } }).env
+  ?.VITE_SILICONFLOW_API_KEY || '') as string;
+const API_URL =
+  (import.meta as ImportMeta & { env?: { VITE_SILICONFLOW_API_URL?: string } }).env?.VITE_SILICONFLOW_API_URL ||
+  'https://api.siliconflow.cn/v1/chat/completions';
 
 interface AITutorRequest {
   transcript: string;
@@ -12,7 +15,7 @@ interface AITutorRequest {
 }
 
 export const getAITutorQuestion = async ({ transcript, topic, language, personas, dynamicPersonas, knowledgeBase, lastQuestion }: AITutorRequest) => {
-  if (SK_KEY.includes('在这里填入') || SK_KEY.length < 10) return { questions: [] };
+  if (!SK_KEY || SK_KEY.includes('在这里填入') || SK_KEY.length < 10) return { questions: [] };
 
   try {
     if (!personas || personas.length === 0) return { questions: [] };

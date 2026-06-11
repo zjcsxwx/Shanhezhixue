@@ -1,10 +1,11 @@
 'use client';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Mic, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart, Globe, LockKeyhole, CheckCircle2, Hand, Tag, Plus, CheckCircle } from 'lucide-react';
+import { Mic, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart, Globe, LockKeyhole, CheckCircle2, Hand, Tag, Plus, CheckCircle, PenTool, LayoutTemplate, Columns, MonitorPlay, Eraser, Wand2 } from 'lucide-react';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSession } from '../context/SessionContext';
 import { calculateScore } from '../lib/aiQuestions';
 import { supabase } from '../lib/supabase';
+import { generatePersonaAvatarViaEdge, getDefaultPersonaStorageUrl } from '../lib/personaAvatars';
 import { getAITutorQuestion } from '../api/aiTutor';
 import AuthPage from './AuthPage';
 import { useAuth } from '../context/AuthContext';
@@ -14,65 +15,162 @@ interface TeachingRecorderProps { topic: string; }
 const PERSONA_ORDER = ['xiaoshan', 'lihua', 'liping'];
 const AVAILABLE_TAGS = ['理工', '人文', '社科', '编程', '职场', '生活'];
 
-// 🚨 提取基础角色配置
+// 预设头像：上传到 Supabase Storage `persona_avatars/defaults/{id}.png`；未上传时 AIAvatar 自动降级为占位
 const BASE_PERSONA_DATA: any = {
-  xiaoshan: { id: 'xiaoshan', icon: <Sprout className="w-4 h-4" />, label: '小山 (基础)', color: 'text-green-400', bg: 'bg-green-500/20', border: 'border-green-500/40', bio: '来自乡村的留守儿童，渴望用常识理解世界。', voice: { rate: 1.15, pitch: 1.6, type: 'female' } },
-  lihua: { id: 'lihua', icon: <BookOpen className="w-4 h-4" />, label: '李华 (逻辑)', color: 'text-blue-400', bg: 'bg-blue-500/20', border: 'border-blue-500/40', bio: '县中理科生，寻找逻辑漏洞。', voice: { rate: 1.0, pitch: 0.8, type: 'male' } },
-  liping: { id: 'liping', icon: <Heart className="w-4 h-4" />, label: '莉萍 (人文)', color: 'text-pink-400', bg: 'bg-pink-500/20', border: 'border-pink-500/40', bio: '社会学本科生，关注知识的社会价值。', voice: { rate: 0.9, pitch: 1.1, type: 'female' } },
-  ielts_tutor: { id: 'ielts_tutor', icon: <Globe className="w-4 h-4" />, label: '雅思口语导师', color: 'text-indigo-400', bg: 'bg-indigo-500/20', border: 'border-indigo-500/40', bio: '你是一位严苛但鼓励人的雅思前考官。请指出用户的语法错误、发音问题或逻辑断层，并用英文进行追问。', voice: { rate: 1.0, pitch: 1.0, type: 'female' } }
+  xiaoshan: { id: 'xiaoshan', icon: <Sprout className="w-4 h-4" />, label: '小山 (基础)', color: 'text-green-400', bg: 'bg-green-500/20', border: 'border-green-500/40', bio: '来自乡村的留守儿童，渴望用常识理解世界。', voice: { rate: 1.15, pitch: 1.6, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('xiaoshan') },
+  lihua: { id: 'lihua', icon: <BookOpen className="w-4 h-4" />, label: '李华 (逻辑)', color: 'text-blue-400', bg: 'bg-blue-500/20', border: 'border-blue-500/40', bio: '县中理科生，寻找逻辑漏洞。', voice: { rate: 1.0, pitch: 0.8, type: 'male' }, avatarUrl: getDefaultPersonaStorageUrl('lihua') },
+  liping: { id: 'liping', icon: <Heart className="w-4 h-4" />, label: '莉萍 (人文)', color: 'text-pink-400', bg: 'bg-pink-500/20', border: 'border-pink-500/40', bio: '社会学本科生，关注知识的社会价值。', voice: { rate: 0.9, pitch: 1.1, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('liping') },
+  ielts_tutor: { id: 'ielts_tutor', icon: <Globe className="w-4 h-4" />, label: '雅思导师', color: 'text-indigo-400', bg: 'bg-indigo-500/20', border: 'border-indigo-500/40', bio: '你是一位严苛但鼓励人的雅思前考官。请指出用户的语法错误、发音问题或逻辑断层，并用英文进行追问。', voice: { rate: 1.0, pitch: 1.0, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('ielts_tutor') }
 };
+
+// 内嵌简易白板组件，补充了 style 类型声明修复报错
+function Whiteboard({ className, style }: { className?: string, style?: React.CSSProperties }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawing = useRef(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    
+    const resize = () => {
+      const parent = canvas.parentElement;
+      if (parent) {
+        canvas.width = parent.clientWidth;
+        canvas.height = parent.clientHeight;
+        ctx.fillStyle = '#1e293b'; 
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  },[]);
+
+  const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
+    isDrawing.current = true;
+    draw(e);
+  };
+
+  const stopDrawing = () => {
+    isDrawing.current = false;
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) ctx.beginPath();
+  };
+
+  const draw = (e: React.MouseEvent | React.TouchEvent) => {
+    if (!isDrawing.current || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    let clientX, clientY;
+    if ('touches' in e) {
+      clientX = e.touches[0].clientX;
+      clientY = e.touches[0].clientY;
+    } else {
+      clientX = (e as React.MouseEvent).clientX;
+      clientY = (e as React.MouseEvent).clientY;
+    }
+
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#14b8a6'; 
+
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const clearBoard = () => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (ctx && canvas) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+    }
+  };
+
+  return (
+    <div className={`relative ${className} bg-slate-800 overflow-hidden rounded-2xl border border-gray-700 shadow-inner`} style={style}>
+      <canvas
+        ref={canvasRef}
+        className="w-full h-full cursor-crosshair touch-none"
+        onMouseDown={startDrawing}
+        onMouseMove={draw}
+        onMouseUp={stopDrawing}
+        onMouseOut={stopDrawing}
+        onTouchStart={startDrawing}
+        onTouchMove={draw}
+        onTouchEnd={stopDrawing}
+      />
+      <button onClick={clearBoard} className="absolute bottom-4 left-4 bg-gray-900/80 hover:bg-gray-800 text-gray-300 p-2 rounded-xl backdrop-blur-sm border border-gray-700 transition-colors shadow-lg z-10 flex items-center gap-2 text-sm">
+        <Eraser className="w-4 h-4" /> 清空黑板
+      </button>
+    </div>
+  );
+}
 
 export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const { navigate, setSessionData, language } = useSession();
   const { user } = useAuth();
   
-  // 🚨 模式互斥状态管理
   const [selectedPersonas, setSelectedPersonas] = useState<string[]>(['xiaoshan']); 
   const [activeTutor, setActiveTutor] = useState<string | null>(null); 
-
-  // 🚨 自定义AI学生状态管理
   const [customStudents, setCustomStudents] = useState<any[]>([]);
+  
   const [showCustomModal, setShowCustomModal] = useState(false);
-  const [customName, setCustomName] = useState('');
+  const[customName, setCustomName] = useState('');
   const [customPrompt, setCustomPrompt] = useState('');
+  const[isGeneratingAvatar, setIsGeneratingAvatar] = useState(false);
+  const [generatedAvatarUrl, setGeneratedAvatarUrl] = useState('');
 
-  // 动态合并所有可用角色
+  const [layoutStyle, setLayoutStyle] = useState<'casual' | 'balanced' | 'strict'>('casual');
+  const [splitRatio, setSplitRatio] = useState(50); 
+  const [showFloatingCam, setShowFloatingCam] = useState(true);
+  const [floatingCamPos, setFloatingCamPos] = useState({ x: 20, y: 20 });
+
   const personaData = useMemo(() => {
     const merged = { ...BASE_PERSONA_DATA };
     customStudents.forEach(cs => { merged[cs.id] = cs; });
     return merged;
   }, [customStudents]);
 
-  const currentMode = activeTutor ? 'tutor' : 'student';
-
-  const [isRecording, setIsRecording] = useState(false);
+  const[isRecording, setIsRecording] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [duration, setDuration] = useState(0);
+  const[duration, setDuration] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [pendingPublishData, setPendingPublishData] = useState<{ blob: Blob, duration: number, isPublic: boolean, isPaid: boolean, tags: string[] } | null>(null);
+  const[pendingPublishData, setPendingPublishData] = useState<{ blob: Blob, duration: number, isPublic: boolean, isPaid: boolean, tags: string[] } | null>(null);
   const [pendingUpgrade, setPendingUpgrade] = useState(false); 
   const [showPublishDialog, setShowPublishDialog] = useState(false);
-  const [tempVideoData, setTempVideoData] = useState<{ blob: Blob, duration: number } | null>(null);
+  const[tempVideoData, setTempVideoData] = useState<{ blob: Blob, duration: number } | null>(null);
 
   const [isPro, setIsPro] = useState(user?.user_metadata?.is_pro || false);
   const [showPricingModal, setShowPricingModal] = useState(false); 
-  const [isSimulatingPayment, setIsSimulatingPayment] = useState(false);
+  const[isSimulatingPayment, setIsSimulatingPayment] = useState(false);
 
-  const [showBioModal, setShowBioModal] = useState<string | null>(null);
+  const[showBioModal, setShowBioModal] = useState<string | null>(null);
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [kbFileName, setKbFileName] = useState('');
 
   const lastGeneratedQuestionRef = useRef<string | null>(null);
   const lastProcessedTextRef = useRef<string>('');
   
-  const [resolvedCount, setResolvedCount] = useState(0);
+  const[resolvedCount, setResolvedCount] = useState(0);
   const [raisedHand, setRaisedHand] = useState<{ persona: string, question: string, context: string } | null>(null);
-  const [resolvedToast, setResolvedToast] = useState<string | null>(null);
+  const[resolvedToast, setResolvedToast] = useState<string | null>(null);
   
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const[selectedTags, setSelectedTags] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -104,7 +202,55 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
   useEffect(() => { setIsPro(user?.user_metadata?.is_pro || false); }, [user]);
 
-  // 🚨 互斥逻辑：选择学生时，清空导师
+  /** 通义万相（国内）→ Edge Function → Supabase Storage */
+  const handleGenerateAIAvatar = async () => {
+    if (!customPrompt.trim()) {
+      alert(language === 'zh' ? '请先填写提示词/人设' : 'Please enter a prompt.');
+      return;
+    }
+    if (!user) {
+      alert(language === 'zh' ? '请先登录后再生成头像' : 'Please sign in first.');
+      return;
+    }
+    setIsGeneratingAvatar(true);
+    try {
+      const namePart = customName.trim() ? `${customName.trim()}，` : '';
+      const { publicUrl } = await generatePersonaAvatarViaEdge(`${namePart}${customPrompt.trim()}`);
+      setGeneratedAvatarUrl(publicUrl);
+    } catch (e) {
+      console.error(e);
+      alert(
+        language === 'zh'
+          ? '生成失败：请确认已部署 Edge Function「generate-persona-avatar」、已在 Supabase 配置密钥 DASHSCOPE_API_KEY，并重试。'
+          : 'Avatar generation failed. Check Edge Function and DASHSCOPE_API_KEY.'
+      );
+    } finally {
+      setIsGeneratingAvatar(false);
+    }
+  };
+
+  const handlePickLocalAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!user) {
+      alert(language === 'zh' ? '请先登录后再上传头像' : 'Please sign in first.');
+      return;
+    }
+    const ext = (file.name.split('.').pop() || 'png').replace(/[^a-zA-Z0-9]/g, '') || 'png';
+    const path = `${user.id}/manual_${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from('persona_avatars').upload(path, file, {
+      contentType: file.type || 'image/png',
+      upsert: false,
+    });
+    if (error) {
+      alert(language === 'zh' ? '上传失败，请检查是否已创建 Storage 桶 persona_avatars' : 'Upload failed.');
+      return;
+    }
+    const { data } = supabase.storage.from('persona_avatars').getPublicUrl(path);
+    setGeneratedAvatarUrl(data.publicUrl);
+  };
+
   const toggleStudent = (personaId: string) => {
     if (activeTutor) setActiveTutor(null);
     if (selectedPersonas.includes(personaId)) {
@@ -118,7 +264,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     }
   };
 
-  // 🚨 互斥逻辑：选择导师时，清空学生
   const toggleTutor = (tutorId: string) => {
     if (activeTutor === tutorId) {
       setActiveTutor(null);
@@ -129,7 +274,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     }
   };
 
-  // 🚨 保存自定义学生
   const handleSaveCustomStudent = () => {
     if (!customName.trim() || !customPrompt.trim()) return;
     const newId = `custom_${Date.now()}`;
@@ -141,14 +285,16 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       bg: 'bg-purple-500/20',
       border: 'border-purple-500/40',
       bio: customPrompt.trim(),
-      voice: { rate: 1.0, pitch: 1.0, type: 'male' }
+      voice: { rate: 1.0, pitch: 1.0, type: 'male' },
+      avatarUrl: generatedAvatarUrl || ''
     };
     setCustomStudents(prev => [...prev, newStudent]);
     setActiveTutor(null); 
-    setSelectedPersonas(prev => [...prev, newId]);
+    setSelectedPersonas(prev =>[...prev, newId]);
     setShowCustomModal(false);
     setCustomName('');
     setCustomPrompt('');
+    setGeneratedAvatarUrl('');
   };
 
   const handlePayment = async (plan: 'monthly' | 'yearly') => {
@@ -172,11 +318,12 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     reader.readAsText(file);
   };
 
-  const SILENCE_MS = 2000; const LAST_CHARS = 400;
+  const SILENCE_MS = 2000; 
+  const LAST_CHARS = 400;
 
   const speakQuestionAndPauseRecognition = useCallback((question: string, context: string, activePersona: string) => {
     isAISpeakingRef.current = true; setIsAISpeaking(true); setCurrentSpeakingPersona(activePersona);
-    setAIInteractions((prev) => [...prev, { timestamp: Date.now(), question, context, persona: activePersona }]);
+    setAIInteractions((prev) =>[...prev, { timestamp: Date.now(), question, context, persona: activePersona }]);
     
     stopListening();
 
@@ -211,8 +358,8 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     setAIInteractions([]); setRaisedHand(null); setResolvedToast(null); setResolvedCount(0); 
     lastGeneratedQuestionRef.current = null;
     lastProcessedTextRef.current = '';
-    setIsAISpeaking(false); isAISpeakingRef.current = false; isRequestingRef.current = false; videoChunksRef.current = []; 
-  }, []);
+    setIsAISpeaking(false); isAISpeakingRef.current = false; isRequestingRef.current = false; videoChunksRef.current =[]; 
+  },[]);
 
   useEffect(() => {
     if (!isRecording || !transcript.trim() || isAISpeakingRef.current || isRequestingRef.current || raisedHand) {
@@ -220,7 +367,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
       return;
     }
     
-    const activeAgents = activeTutor ? [activeTutor] : selectedPersonas;
+    const activeAgents = activeTutor ?[activeTutor] : selectedPersonas;
     if (activeAgents.length === 0) return;
 
     if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
@@ -288,7 +435,7 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     }, SILENCE_MS);
     
     return () => { if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current); };
-  }, [transcript, isRecording, topic, language, selectedPersonas, activeTutor, knowledgeBase, raisedHand, personaData]);
+  },[transcript, isRecording, topic, language, selectedPersonas, activeTutor, knowledgeBase, raisedHand, personaData]);
 
   useEffect(() => {
     return () => {
@@ -301,17 +448,15 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     };
   }, [stopListening]);
 
-  const startCamera = async () => {
+  const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; videoRef.current.muted = true; }
       setCameraError(null);
     } catch { setCameraError(language === 'zh' ? '无法访问摄像头，但仍会录制声音。' : 'Camera not available.'); }
-  };
 
-  const startRecording = async () => {
-    await startCamera(); resetTranscript(); resetTutor(); setDuration(0); startTimeRef.current = Date.now(); startListening();
+    resetTranscript(); resetTutor(); setDuration(0); startTimeRef.current = Date.now(); startListening();
     if (streamRef.current) {
       try {
         const options = { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 500000, audioBitsPerSecond: 64000 };
@@ -415,134 +560,228 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
     return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
   };
 
-  const renderActiveAgentsList = activeTutor ? ['ielts_tutor'] : [...PERSONA_ORDER, ...customStudents.map(c=>c.id)].filter(pId => selectedPersonas.includes(pId));
+  const renderActiveAgentsList = activeTutor ?['ielts_tutor'] : [...PERSONA_ORDER, ...customStudents.map(c=>c.id)].filter(pId => selectedPersonas.includes(pId));
+
+  const currentDisplayedAvatarId = isAISpeaking
+    ? currentSpeakingPersona
+    : (activeTutor ?? selectedPersonas[0] ?? 'xiaoshan');
+  const activeAvatarData = personaData[currentDisplayedAvatarId];
+  const displayAvatarRole = currentDisplayedAvatarId === 'ielts_tutor' ? 'tutor' : 'student';
+
+  const renderVideoArea = (isFloating = false) => (
+    <div className={`relative bg-gray-900 overflow-hidden border border-gray-700 shadow-2xl ${isFloating ? 'w-full h-full rounded-b-lg' : 'w-full h-full rounded-2xl aspect-video'}`}>
+      <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+      
+      {/* 真实 AI Avatar，动态传参 */}
+      <div className="absolute top-4 right-4 z-40">
+         <AIAvatar 
+           role={displayAvatarRole} 
+           topic={topic} 
+           hasStarted={hasStarted} 
+           avatarUrl={activeAvatarData?.avatarUrl || undefined}
+           label={activeAvatarData?.label}
+         />
+      </div>
+
+      {!isRecording && !hasStarted && (
+        <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80 z-10 pointer-events-none">
+          <div className="text-center">
+            <div className="w-16 h-16 rounded-full bg-teal-500/20 border-2 border-teal-500/50 flex items-center justify-center mx-auto mb-3">
+              <Mic className="w-6 h-6 text-teal-400" />
+            </div>
+            <p className="text-gray-400 text-xs">摄像头已就绪</p>
+          </div>
+        </div>
+      )}
+      
+      {isRecording && (
+        <div className="absolute top-4 left-4 flex items-center gap-2 bg-red-600/90 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-xs font-medium shadow-lg z-20 pointer-events-none">
+          <span className="w-2 h-2 rounded-full bg-white animate-pulse" />REC {formatTime(duration)}
+        </div>
+      )}
+      
+      {raisedHand && !activeTutor && personaData[raisedHand.persona] && (
+        <div className="absolute top-1/4 right-20 bg-gray-900/95 border border-amber-500/50 p-4 rounded-2xl flex flex-col items-center shadow-[0_0_30px_rgba(245,158,11,0.2)] animate-fade-in-down z-30 scale-90 origin-right">
+          <div className="relative">
+            <Hand className="w-8 h-8 text-amber-400 mb-2 animate-bounce" />
+            <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] w-4 h-4 flex items-center justify-center rounded-full font-bold">1</span>
+          </div>
+          <span className="text-white font-bold text-sm mb-1">{personaData[raisedHand.persona].label.split(' ')[0]} 正在举手</span>
+          <div className="flex gap-2 w-full mt-2">
+            <button onClick={handleCallOnStudent} className="flex-1 bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-bold py-1.5 px-3 rounded-md transition-colors">点名</button>
+            <button onClick={handleIgnoreHand} className="px-2 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white text-[10px] font-bold py-1.5 rounded-md transition-colors">忽略</button>
+          </div>
+        </div>
+      )}
+
+      {resolvedToast && (
+        <div className="absolute top-12 left-1/2 -translate-x-1/2 bg-green-500/90 border border-green-400 backdrop-blur-md text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-xl flex items-center gap-2 z-30 animate-fade-in-down">
+          <CheckCircle2 className="w-4 h-4" /> {resolvedToast}
+        </div>
+      )}
+
+      {isAISpeaking && personaData[currentSpeakingPersona] && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 backdrop-blur-md text-white px-4 py-2 rounded-full text-xs font-medium shadow-2xl flex items-center gap-2 z-20 pointer-events-none">
+          <div className="flex gap-1">
+            <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+            <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+            <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+          </div>
+          {personaData[currentSpeakingPersona].label.split(' ')[0]} 发言中
+        </div>
+      )}
+
+      <div className="absolute bottom-16 right-4 flex flex-col gap-2 z-20">
+        {renderActiveAgentsList.map(pId => {
+          const p = personaData[pId]; 
+          if (!p) return null;
+          const isThisSpeaking = isAISpeaking && currentSpeakingPersona === pId; 
+          const isThisRaising = raisedHand?.persona === pId;
+          return (
+            <div key={pId} className={`w-32 bg-gray-900/90 backdrop-blur-sm rounded-xl border p-2 flex items-center justify-between transition-all ${isThisSpeaking || isThisRaising ? `border-${p.color.split('-')[1]}-400 shadow-[0_0_15px_rgba(255,255,255,0.2)]` : 'border-gray-700 opacity-80'}`}>
+              <div className="flex items-center gap-2 overflow-hidden">
+                <div className={`w-6 h-6 rounded-full flex flex-shrink-0 items-center justify-center ${isThisSpeaking || isThisRaising ? p.bg : 'bg-gray-800'} ${p.color}`}>
+                  {isThisRaising ? <Hand className="w-3 h-3" /> : p.icon}
+                </div>
+                <div className="text-left overflow-hidden">
+                  <p className="text-white text-[10px] font-bold truncate">{p.label.split(' ')[0]}</p>
+                  <p className={`text-[8px] ${isThisSpeaking || isThisRaising ? p.color : 'text-gray-500'}`}>
+                    {isThisSpeaking ? '发言中' : isThisRaising ? '举手中...' : '专注听讲'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-full relative">
-      <div className="flex gap-4 flex-1 min-h-0">
-        
-        {/* 左侧主视频录制区 */}
-        <div className="flex-1 flex flex-col gap-4">
-          <div className="relative bg-gray-900 rounded-2xl overflow-hidden aspect-video shadow-2xl border border-gray-700">
-            <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
-            
-            <div className="absolute top-4 right-4 z-40">
-               <AIAvatar 
-                 role={currentMode} 
-                 topic={topic} 
-                 hasStarted={hasStarted} 
-               />
-            </div>
-
-            {!isRecording && !hasStarted && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-900/80">
-                <div className="text-center">
-                  <div className="w-20 h-20 rounded-full bg-teal-500/20 border-2 border-teal-500/50 flex items-center justify-center mx-auto mb-4">
-                    <Mic className="w-8 h-8 text-teal-400" />
-                  </div>
-                  <p className="text-gray-400 text-sm">讲台已就绪</p>
-                </div>
-              </div>
-            )}
-            
-            {isRecording && (
-              <div className="absolute top-4 left-4 flex items-center gap-2 bg-red-600/90 backdrop-blur-sm text-white px-3 py-1.5 rounded-full text-sm font-medium shadow-lg z-20">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse" />REC {formatTime(duration)}
-              </div>
-            )}
-            
-            {raisedHand && !activeTutor && personaData[raisedHand.persona] && (
-              <div className="absolute top-1/4 right-24 bg-gray-900/95 border border-amber-500/50 px-5 py-4 rounded-2xl flex flex-col items-center shadow-[0_0_30px_rgba(245,158,11,0.2)] animate-fade-in-down z-30">
-                <div className="relative">
-                  <Hand className="w-10 h-10 text-amber-400 mb-2 animate-bounce" />
-                  <span className="absolute -top-2 -right-2 bg-red-500 text-white text-[10px] w-5 h-5 flex items-center justify-center rounded-full font-bold">1</span>
-                </div>
-                <span className="text-white font-bold mb-1">{personaData[raisedHand.persona].label.split(' ')[0]} 正在举手</span>
-                <span className="text-gray-400 text-xs mb-4">有疑问需要解答</span>
-                <div className="flex gap-2 w-full">
-                  <button onClick={handleCallOnStudent} className="flex-1 bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold py-2 px-4 rounded-lg transition-colors">点名回答</button>
-                  <button onClick={handleIgnoreHand} className="px-3 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white text-xs font-bold py-2 rounded-lg transition-colors">忽略</button>
-                </div>
-              </div>
-            )}
-
-            {resolvedToast && (
-              <div className="absolute top-16 left-1/2 -translate-x-1/2 bg-green-500/90 border border-green-400 backdrop-blur-md text-white px-6 py-2 rounded-full text-sm font-bold shadow-xl flex items-center gap-2 z-30 animate-fade-in-down">
-                <CheckCircle2 className="w-5 h-5" /> {resolvedToast}
-              </div>
-            )}
-
-            {isAISpeaking && personaData[currentSpeakingPersona] && (
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gray-900/95 border border-gray-700 backdrop-blur-md text-white px-6 py-3 rounded-full text-sm font-medium shadow-2xl flex items-center gap-3 z-20">
-                <div className="flex gap-1">
-                  <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <span className="w-1.5 h-1.5 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                </div>
-                {personaData[currentSpeakingPersona].label.split(' ')[0]} 正在发言...
-              </div>
-            )}
-
-            <div className="absolute top-32 right-4 flex flex-col gap-2 z-20">
-              {renderActiveAgentsList.map(pId => {
-                const p = personaData[pId]; 
-                if (!p) return null;
-                const isThisSpeaking = isAISpeaking && currentSpeakingPersona === pId; 
-                const isThisRaising = raisedHand?.persona === pId;
-                return (
-                  <div key={pId} className={`w-36 bg-gray-900/90 backdrop-blur-sm rounded-xl border p-2 flex items-center justify-between transition-all ${isThisSpeaking || isThisRaising ? `border-${p.color.split('-')[1]}-400 shadow-[0_0_15px_rgba(255,255,255,0.2)]` : 'border-gray-700 opacity-80'}`}>
-                    <div className="flex items-center gap-2 overflow-hidden">
-                      <div className={`w-7 h-7 rounded-full flex flex-shrink-0 items-center justify-center ${isThisSpeaking || isThisRaising ? p.bg : 'bg-gray-800'} ${p.color}`}>
-                        {isThisRaising ? <Hand className="w-3.5 h-3.5" /> : p.icon}
-                      </div>
-                      <div className="text-left overflow-hidden">
-                        <p className="text-white text-[11px] font-bold truncate">{p.label.split(' ')[0]}</p>
-                        <p className={`text-[9px] ${isThisSpeaking || isThisRaising ? p.color : 'text-gray-500'}`}>
-                          {isThisSpeaking ? '发言中' : isThisRaising ? '举手中...' : '专注听讲'}
-                        </p>
-                      </div>
-                    </div>
-                    <button onClick={() => setShowBioModal(pId)} className="p-1 hover:bg-gray-800 rounded-full text-gray-400 hover:text-white transition-colors" title="查看档案">
-                      <Info className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="relative bg-gray-900/60 border border-gray-700 rounded-xl p-4 min-h-[100px] max-h-[160px] overflow-y-auto">
-            <div className="flex items-center gap-2 mb-2">
-              <div className={`w-2 h-2 rounded-full ${isListening ? 'bg-teal-400 animate-pulse' : 'bg-gray-600'}`} />
-              <span className="text-xs text-gray-500 font-medium uppercase tracking-wide">
-                {isListening ? '实时字幕生成中' : '授课字幕记录'}
-              </span>
-            </div>
-            <p className="text-gray-200 text-sm leading-relaxed">
-              {transcript}
-              {interimText && <span className="text-gray-500 italic">{interimText}</span>}
-            </p>
-          </div>
-
-          <div className="flex gap-3 justify-center">
-            {!isRecording ? (
-              <button onClick={startRecording} disabled={isProcessing} className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-teal-500/25 active:scale-95">
-                <Circle className="w-4 h-4" /> {hasStarted ? '重新开始录制' : '开始录制'}
-              </button>
-            ) : (
-              <button onClick={stopRecording} className="flex items-center gap-2 bg-red-500 hover:bg-red-400 text-white font-semibold px-8 py-3 rounded-full shadow-lg shadow-red-500/25 active:scale-95">
-                <Square className="w-4 h-4 fill-current" /> 结束本次录制
-              </button>
-            )}
-          </div>
+      
+      <div className="flex justify-between items-center mb-4 bg-gray-900/40 p-2 rounded-2xl border border-gray-800">
+        <div className="flex bg-gray-950 rounded-xl p-1 border border-gray-800">
+          <button onClick={() => setLayoutStyle('casual')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${layoutStyle === 'casual' ? 'bg-teal-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-300'}`}>
+            <LayoutTemplate className="w-4 h-4" /> 轻松直播
+          </button>
+          <button onClick={() => setLayoutStyle('balanced')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${layoutStyle === 'balanced' ? 'bg-teal-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-300'}`}>
+            <Columns className="w-4 h-4" /> 平衡交流风
+          </button>
+          <button onClick={() => setLayoutStyle('strict')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${layoutStyle === 'strict' ? 'bg-teal-600 text-white shadow-md' : 'text-gray-500 hover:text-gray-300'}`}>
+            <MonitorPlay className="w-4 h-4" /> 严谨教学风
+          </button>
         </div>
 
-        {/* 🚨 右侧控制区重构：分栏与互斥选择 */}
+        <div className="flex gap-3 pr-2">
+          {!isRecording ? (
+            <button onClick={startRecording} disabled={isProcessing} className="flex items-center gap-2 bg-teal-500 hover:bg-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold px-6 py-2 rounded-full shadow-lg shadow-teal-500/25 active:scale-95">
+              <Circle className="w-4 h-4" /> {hasStarted ? '重新开始录制' : '开始录制'}
+            </button>
+          ) : (
+            <button onClick={stopRecording} className="flex items-center gap-2 bg-red-500 hover:bg-red-400 text-white text-sm font-semibold px-6 py-2 rounded-full shadow-lg shadow-red-500/25 active:scale-95">
+              <Square className="w-4 h-4 fill-current" /> 结束录制
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex gap-4 flex-1 min-h-0 relative">
+        <div className="flex-1 flex gap-4 min-w-0 relative">
+          
+          {layoutStyle === 'casual' && (
+            <div className="w-full flex flex-col gap-4">
+              {renderVideoArea(false)}
+              <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4 min-h-[100px] overflow-y-auto">
+                <div className="flex items-center gap-2 mb-2">
+                  <div className={`w-2 h-2 rounded-full ${isListening ? 'bg-teal-400 animate-pulse' : 'bg-gray-600'}`} />
+                  <span className="text-xs text-gray-500 font-medium">实时字幕生成中</span>
+                </div>
+                <p className="text-gray-200 text-sm leading-relaxed">{transcript}{interimText && <span className="text-gray-500 italic">{interimText}</span>}</p>
+              </div>
+            </div>
+          )}
+
+          {layoutStyle === 'balanced' && (
+            <div className="flex w-full h-full bg-gray-950 rounded-2xl border border-gray-800 overflow-hidden">
+              <Whiteboard className="h-full rounded-none" style={{ width: `${splitRatio}%` }} />
+              
+              <div 
+                className="w-1.5 bg-gray-800 hover:bg-teal-500 cursor-col-resize transition-colors z-50 shadow-[0_0_10px_rgba(0,0,0,0.5)]"
+                onMouseDown={(e) => {
+                  const startX = e.clientX;
+                  const startRatio = splitRatio;
+                  const onMouseMove = (moveEvent: MouseEvent) => {
+                    const delta = moveEvent.clientX - startX;
+                    const newRatio = Math.max(30, Math.min(70, startRatio + (delta / window.innerWidth) * 100));
+                    setSplitRatio(newRatio);
+                  };
+                  const onMouseUp = () => {
+                    window.removeEventListener('mousemove', onMouseMove);
+                    window.removeEventListener('mouseup', onMouseUp);
+                  };
+                  window.addEventListener('mousemove', onMouseMove);
+                  window.addEventListener('mouseup', onMouseUp);
+                }}
+              />
+
+              <div className="h-full flex flex-col gap-2 p-2 bg-gray-900" style={{ width: `${100 - splitRatio}%` }}>
+                {renderVideoArea(false)}
+                <div className="flex-1 bg-gray-900/60 border border-gray-700 rounded-xl p-3 overflow-y-auto">
+                  <p className="text-gray-200 text-xs leading-relaxed">{transcript}{interimText && <span className="text-gray-500 italic">{interimText}</span>}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {layoutStyle === 'strict' && (
+            <div className="w-full h-full relative rounded-2xl overflow-hidden border border-gray-800 bg-gray-900">
+              <Whiteboard className="absolute inset-0 rounded-none border-none" />
+              
+              {!showFloatingCam && (
+                 <button onClick={() => setShowFloatingCam(true)} className="absolute top-4 left-4 bg-teal-600 hover:bg-teal-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg z-50 flex items-center gap-1 transition-colors">
+                   <MonitorPlay className="w-4 h-4" /> 开启摄像头
+                 </button>
+              )}
+
+              {showFloatingCam && (
+                <div 
+                  className="absolute z-50 shadow-[0_10px_40px_rgba(0,0,0,0.5)] bg-gray-900 rounded-lg flex flex-col"
+                  style={{ left: floatingCamPos.x, top: floatingCamPos.y, width: '320px', height: '210px' }}
+                >
+                  <div 
+                    className="h-7 bg-gray-800 cursor-move rounded-t-lg flex justify-between items-center px-3 border-b border-gray-700"
+                    onMouseDown={(e) => {
+                       const startX = e.clientX - floatingCamPos.x;
+                       const startY = e.clientY - floatingCamPos.y;
+                       const onMouseMove = (moveEvent: MouseEvent) => setFloatingCamPos({ x: moveEvent.clientX - startX, y: moveEvent.clientY - startY });
+                       const onMouseUp = () => {
+                         window.removeEventListener('mousemove', onMouseMove);
+                         window.removeEventListener('mouseup', onMouseUp);
+                       };
+                       window.addEventListener('mousemove', onMouseMove);
+                       window.addEventListener('mouseup', onMouseUp);
+                    }}
+                  >
+                    <span className="text-[10px] text-gray-400 font-bold tracking-widest uppercase">Cam View</span>
+                    <button onClick={() => setShowFloatingCam(false)} className="text-gray-400 hover:text-white transition-colors"><X className="w-3.5 h-3.5"/></button>
+                  </div>
+                  <div className="flex-1 relative">
+                    {renderVideoArea(true)}
+                  </div>
+                </div>
+              )}
+              
+              <div className="absolute bottom-0 left-0 w-full h-20 bg-gradient-to-t from-gray-950/80 to-transparent pointer-events-none z-10 flex items-end p-4">
+                 <p className="text-white text-sm drop-shadow-md w-full truncate">{transcript}{interimText && <span className="text-gray-400 italic">{interimText}</span>}</p>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="w-72 flex flex-col gap-4">
           {!hasStarted && (
             <div className="bg-gray-900/60 border border-teal-500/30 rounded-xl p-4 shadow-[0_0_15px_rgba(20,184,166,0.1)] overflow-y-auto max-h-[70vh]">
-              
-              {/* 模块1：AI 学生 */}
               <div className="mb-4">
                 <h3 className="text-white font-semibold text-sm flex items-center gap-2 mb-3">
                   <UserCog className="w-4 h-4 text-teal-400" /> AI 学生
@@ -572,7 +811,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
 
               <div className="my-5 border-t border-gray-800" />
 
-              {/* 模块2：AI 导师 */}
               <div className="mb-4">
                 <h3 className="text-white font-semibold text-sm flex items-center justify-between mb-3">
                   <span className="flex items-center gap-2"><Crown className="w-4 h-4 text-indigo-400" /> AI 导师</span>
@@ -627,23 +865,55 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         </div>
       </div>
 
-      {/* 🚨 新增：自定义 AI 学生弹窗 */}
       {showCustomModal && (
         <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-[250] p-4">
           <div className="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
               <UserCog className="w-5 h-5 text-teal-400" /> 创建自定义 AI 学生
             </h3>
+            
+            <div className="flex flex-col items-center mb-5 relative group">
+               <div className="w-24 h-24 rounded-full border-2 border-gray-700 overflow-hidden bg-gray-800 flex items-center justify-center mb-2 shadow-inner relative">
+                  {generatedAvatarUrl ? (
+                    <img src={generatedAvatarUrl} alt="生成的头像" className="w-full h-full object-cover" />
+                  ) : (
+                    <UserCog className="w-8 h-8 text-gray-500" />
+                  )}
+                  {isGeneratingAvatar && (
+                    <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center">
+                      <Loader2 className="w-6 h-6 text-teal-400 animate-spin mb-1" />
+                      <span className="text-[10px] text-teal-400">绘制中</span>
+                    </div>
+                  )}
+               </div>
+               
+               <div className="flex flex-wrap items-center justify-center gap-2">
+                 <button 
+                   type="button"
+                   onClick={handleGenerateAIAvatar} 
+                   disabled={isGeneratingAvatar || !customPrompt.trim()}
+                   className="flex items-center gap-1 text-xs text-teal-400 hover:text-teal-300 disabled:opacity-40 disabled:cursor-not-allowed bg-teal-500/10 px-3 py-1.5 rounded-full border border-teal-500/30 transition-colors"
+                 >
+                   <Wand2 className="w-3 h-3" /> 通义万相生成头像
+                 </button>
+                 <label className="flex items-center gap-1 text-xs text-gray-400 hover:text-white cursor-pointer bg-gray-800 px-3 py-1.5 rounded-full border border-gray-600 transition-colors">
+                   <Upload className="w-3 h-3" /> 本地上传
+                   <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handlePickLocalAvatar} />
+                 </label>
+               </div>
+            </div>
+
             <div className="space-y-4 mb-6">
               <div>
                 <label className="text-xs text-gray-400 block mb-1">学生称呼</label>
                 <input type="text" value={customName} onChange={e => setCustomName(e.target.value)} placeholder="例如：杠精老王" maxLength={10} className="w-full bg-gray-950 border border-gray-700 text-white px-3 py-2 rounded-lg text-sm outline-none focus:border-teal-500" />
               </div>
               <div>
-                <label className="text-xs text-gray-400 block mb-1">提示词 (他/她的人设与提问风格)</label>
-                <textarea value={customPrompt} onChange={e => setCustomPrompt(e.target.value)} placeholder="例如：你是一个非常苛刻的物理学教授，喜欢用微积分知识来反驳老师的观点..." rows={4} className="w-full bg-gray-950 border border-gray-700 text-white px-3 py-2 rounded-lg text-sm outline-none focus:border-teal-500 resize-none" />
+                <label className="text-xs text-gray-400 block mb-1">提示词 (影响对话和头像生成)</label>
+                <textarea value={customPrompt} onChange={e => setCustomPrompt(e.target.value)} placeholder="例如：你是一个严谨的物理学霸，戴着眼镜，总是寻找逻辑漏洞..." rows={3} className="w-full bg-gray-950 border border-gray-700 text-white px-3 py-2 rounded-lg text-sm outline-none focus:border-teal-500 resize-none" />
               </div>
             </div>
+            
             <div className="flex gap-3">
               <button onClick={() => setShowCustomModal(false)} className="flex-1 bg-gray-800 text-gray-400 hover:text-white py-2 rounded-lg text-sm font-bold transition-colors">取消</button>
               <button onClick={handleSaveCustomStudent} disabled={!customName.trim() || !customPrompt.trim()} className="flex-1 bg-teal-600 hover:bg-teal-500 disabled:opacity-50 disabled:cursor-not-allowed text-white py-2 rounded-lg text-sm font-bold transition-colors shadow-lg">保存并选中</button>
@@ -652,7 +922,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         </div>
       )}
 
-      {/* 发布配置弹窗 */}
       {showPublishDialog && (
         <div className="fixed inset-0 bg-gray-950/80 backdrop-blur-sm flex items-center justify-center z-[150] p-4">
           <div className="bg-gray-900 border border-gray-700 rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl relative">
@@ -723,7 +992,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         </div>
       )}
 
-      {/* 角色详情弹窗 */}
       {showBioModal && personaData[showBioModal] && (
         <div className="fixed inset-0 bg-gray-950/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4" onClick={() => setShowBioModal(null)}>
           <div className={`bg-gray-900 border ${personaData[showBioModal].border} rounded-2xl p-6 max-w-sm w-full shadow-2xl relative`} onClick={e => e.stopPropagation()}>
@@ -741,7 +1009,6 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
         </div>
       )}
 
-      {/* 升级付费弹窗 */}
       {showPricingModal && (
         <div className="fixed inset-0 bg-gray-950/90 backdrop-blur-sm flex items-center justify-center z-[250] p-4">
           <div className="bg-gray-900 border border-gray-800 rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col relative">

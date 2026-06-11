@@ -1,0 +1,5 @@
+# 本地/部署时使用：supabase functions deploy generate-persona-avatar
+# 在项目根目录执行，并设置密钥：supabase secrets set DASHSCOPE_API_KEY=sk-xxxx
+
+[functions.generate-persona-avatar]
+verify_jwt = true
