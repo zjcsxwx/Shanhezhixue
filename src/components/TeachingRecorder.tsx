@@ -6,7 +6,7 @@ import { useSession } from '../context/SessionContext';
 import { calculateScore } from '../lib/aiQuestions';
 import { supabase } from '../lib/supabase';
 import { generatePersonaAvatarViaEdge, getDefaultPersonaStorageUrl } from '../lib/personaAvatars';
-import { getAITutorQuestion } from '../api/aiTutor';
+import { getAITutorQuestion, isAIConfigured } from '../api/aiTutor';
 import AuthPage from './AuthPage';
 import { useAuth } from '../context/AuthContext';
 import AIAvatar from './AIAvatar';
@@ -449,6 +449,11 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   }, [stopListening]);
 
   const startRecording = async () => {
+    if (!isAIConfigured()) {
+      alert(language === 'zh'
+        ? '提示：没有读取到 AI 密钥，本次课堂 AI 学生不会提问。\n请在项目根目录 .env 里配置 VITE_SILICONFLOW_API_KEY，然后重启 npm run dev 并刷新页面。'
+        : 'No AI API key detected — AI students will stay silent.\nSet VITE_SILICONFLOW_API_KEY in .env, restart the dev server and reload.');
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       streamRef.current = stream;
