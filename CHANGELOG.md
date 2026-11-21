@@ -1,0 +1,125 @@
+# 更新日志
+
+> **约定：每次改动代码，必须在同一次提交里更新本文件。**
+> 项目尚未发布正式版本，条目用「日期 + 标题 + 提交号」标识；格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+> 默认追加到本文件；如果需要「一次变更一个独立文件」，可改为 `changelogs/YYYY-MM-DD-标题.md`。
+
+每条记录至少包含五项：
+
+| 字段 | 要求 |
+| --- | --- |
+| 提交 / 类型 | commit hash（提交前先写「待提交」，提交后回填）+ 修复 / 新增 / 变更 / 重构 / 性能 / 文档 |
+| 问题或背景 | 为什么改，不改会怎样 |
+| 变更内容 | 具体改了什么，按要点列 |
+| 涉及文件 | 路径 + 增删行数 |
+| 验证方式 | 怎么确认它生效了 |
+| 回滚方式 | 一行命令，能退回去 |
+
+---
+
+## [未发布]
+
+> 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
+
+### 新增
+
+- 2026-11-08 更新《更新计划.md》至 v5（工作区根目录，纯文档）：改为按需求提出顺序编号 1–6，补充分项挂在需求 6 下，取消重要性分级，优先级仅作建议
+
+### 修复
+
+- （待填）
+
+---
+
+## [2026-11-21] AI 学生改为服务端提问，新增「大肥鱼」学生
+
+**提交**：`待提交` ｜ **类型**：修复 + 新增
+
+### 问题
+
+1. `src/api/aiTutor.ts` 在浏览器里直连硅基流动，密钥取自 `VITE_OPENAI_API_KEY`。`VITE_` 前缀的变量在 `vite build` 时会被内联进前端 JS，任何人打开开发者工具就能拿到 key 刷额度，而线上包已经部署。
+2. 课堂里没有「大肥鱼」这个学生，提示词里也没有任何角色语气，只有每个角色一句 bio。
+
+### 变更
+
+- 新增 Supabase Edge Function `ai-tutor`：密钥只存服务端，组装系统提示词、调用硅基流动 `deepseek-ai/DeepSeek-V3`，只回 JSON 数组，上游失败一律回空数组。
+- `src/api/aiTutor.ts` 不再读任何模型 key，改为 `supabase.functions.invoke('ai-tutor')`；失败返回 `{ questions: [] }`，不抛错、不影响录制。
+- 提示词内置「大肥鱼」学生人设（嘴馋、爱摸鱼、傲娇、短句，与大肥鱼配置包 `persona/大肥鱼.md` 同源，改成学生身份），其他角色仍按前端 bio 走。
+- `TeachingRecorder.tsx`：新增 `dafeiyu` 学生（`PERSONA_ORDER` + `BASE_PERSONA_DATA`，Fish 图标）；开始录制前的提示语从「没有 AI 密钥」改为「Supabase 未配置」。
+- `supabase/config.toml`：登记 `[functions.ai-tutor] verify_jwt = true`。
+
+### 涉及文件
+
+| 文件 | 变化 |
+| --- | --- |
+| `supabase/functions/ai-tutor/index.ts` | 新增，约 200 行 |
+| `src/api/aiTutor.ts` | 重写：去密钥、改调云函数、保留原导出签名 |
+| `src/components/TeachingRecorder.tsx` | 图标导入 +1、`PERSONA_ORDER` +1 项、`BASE_PERSONA_DATA` +1 条、提示语改写 |
+| `supabase/config.toml` | +5 行函数登记 |
+| `CHANGELOG.md` | 本条 |
+
+### 验证方式
+
+- `npm run typecheck`：本次改动的文件没有新增类型错误（仓库原有 21 条未增加）。
+- 上线前置：Supabase 执行 `supabase secrets set SILICONFLOW_API_KEY=sk-xxxx`，再 `supabase functions deploy ai-tutor`；Vercel 删掉 `VITE_OPENAI_API_KEY` 后 Redeploy。
+- 验收：录制页勾选「大肥鱼 (摸鱼)」，讲 3–5 句后停顿，她应按大肥鱼语气提问；开发者工具 Network 里不再出现带 `Bearer sk-` 的前端请求。
+
+### 回滚方式
+
+```bash
+git revert <本次提交>
+```
+
+---
+
+## [2026-11-08] 修复 AI 学生不提问
+
+**提交**：`71d9412` ｜ **类型**：修复
+
+### 问题
+
+录制时 AI 学生从不开口。原因：`src/api/aiTutor.ts` 只读取 `VITE_SILICONFLOW_API_KEY`，而 `.env` 里只有 `VITE_OPENAI_API_KEY`；取不到 key 时函数直接 `return { questions: [] }`，请求根本没有发出去，界面也不报错。
+
+### 变更内容
+
+- Key 读取改为多级回退：`VITE_SILICONFLOW_API_KEY` → `SILICONFLOW_API_KEY` → `VITE_OPENAI_API_KEY` → `OPENAI_API_KEY`
+- 修复 `!response.ok` 分支引用未定义变量 `errBody`（应为 `errText`）的问题，此前 401/402 的真实错误会被吞掉
+- 补充 401 / 403 的明确提示；模型名支持用 `VITE_SILICONFLOW_MODEL` 覆盖
+- 新增导出 `isAIConfigured()`；录制舱在开录前检测不到 key 时弹窗提醒，不再静默失败
+
+### 涉及文件
+
+| 文件 | 变化 |
+| --- | --- |
+| `src/api/aiTutor.ts` | +71 / −15，环境变量读取、错误处理、模型可配置 |
+| `src/components/TeachingRecorder.tsx` | +6 / −1，开录前缺少 key 的提示 |
+| `README.md` | 新增项目文档（非代码） |
+| `CHANGELOG.md` | 新增：变更记录规范（非代码） |
+| `public/vite.svg` | 补充站点图标（非代码） |
+
+### 验证方式
+
+- `npx tsc --noEmit -p tsconfig.app.json`：两个改动文件无新增类型错误
+- 本地 `npm run dev` → 开始录制 → F12 Console 确认不再出现「未读取到任何 AI Key」
+- 线上 Vercel：配置 `VITE_SILICONFLOW_API_KEY` 后重新部署，硬刷新验证
+
+### 回滚方式
+
+```bash
+git revert 71d9412
+```
+
+---
+
+## 更早的版本
+
+2026-02-19 ~ 2026-06-11 的 9 次提交可用 `git log --oneline` 查看，摘要见 [README 的「版本历史」](README.md#版本历史)。
+
+| 日期 | 提交 |
+| --- | --- |
+| 2026-06-11 | 修改网站画风，新增思维评测与课程竞标功能 v6.11 |
+| 2026-04-05 | 新增 2.5D 动态头像与雅思导师互斥模式 |
+| 2026-03-27 | 修复 AI 学生提问死循环与状态同步问题 |
+| 2026-03-24 | 完善分类导航与搜索，重构 Dashboard 与安全举报机制 |
+| 2026-03-23 | 重构评分算法并建立通知中心生态 |
+| 2026-02-25 | 重构虚拟课堂引擎，新增小山 / 李华 / 莉萍多视角并发互动 |

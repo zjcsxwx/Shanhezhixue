@@ -1,6 +1,6 @@
 'use client';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { Mic, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart, Globe, LockKeyhole, CheckCircle2, Hand, Tag, Plus, CheckCircle, PenTool, LayoutTemplate, Columns, MonitorPlay, Eraser, Wand2 } from 'lucide-react';
+import { Mic, Square, Circle, Volume2, AlertCircle, Loader2, Upload, UserCog, CheckSquare, Square as SquareIcon, Crown, Lock, X, Info, Sprout, BookOpen, Heart, Globe, LockKeyhole, CheckCircle2, Hand, Tag, Plus, CheckCircle, PenTool, LayoutTemplate, Columns, MonitorPlay, Eraser, Wand2, Fish } from 'lucide-react';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { useSession } from '../context/SessionContext';
 import { calculateScore } from '../lib/aiQuestions';
@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import AIAvatar from './AIAvatar';
 
 interface TeachingRecorderProps { topic: string; }
-const PERSONA_ORDER = ['xiaoshan', 'lihua', 'liping'];
+const PERSONA_ORDER = ['xiaoshan', 'lihua', 'liping', 'dafeiyu'];
 const AVAILABLE_TAGS = ['理工', '人文', '社科', '编程', '职场', '生活'];
 
 // 预设头像：上传到 Supabase Storage `persona_avatars/defaults/{id}.png`；未上传时 AIAvatar 自动降级为占位
@@ -20,7 +20,8 @@ const BASE_PERSONA_DATA: any = {
   xiaoshan: { id: 'xiaoshan', icon: <Sprout className="w-4 h-4" />, label: '小山 (基础)', color: 'text-green-400', bg: 'bg-green-500/20', border: 'border-green-500/40', bio: '来自乡村的留守儿童，渴望用常识理解世界。', voice: { rate: 1.15, pitch: 1.6, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('xiaoshan') },
   lihua: { id: 'lihua', icon: <BookOpen className="w-4 h-4" />, label: '李华 (逻辑)', color: 'text-blue-400', bg: 'bg-blue-500/20', border: 'border-blue-500/40', bio: '县中理科生，寻找逻辑漏洞。', voice: { rate: 1.0, pitch: 0.8, type: 'male' }, avatarUrl: getDefaultPersonaStorageUrl('lihua') },
   liping: { id: 'liping', icon: <Heart className="w-4 h-4" />, label: '莉萍 (人文)', color: 'text-pink-400', bg: 'bg-pink-500/20', border: 'border-pink-500/40', bio: '社会学本科生，关注知识的社会价值。', voice: { rate: 0.9, pitch: 1.1, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('liping') },
-  ielts_tutor: { id: 'ielts_tutor', icon: <Globe className="w-4 h-4" />, label: '雅思导师', color: 'text-indigo-400', bg: 'bg-indigo-500/20', border: 'border-indigo-500/40', bio: '你是一位严苛但鼓励人的雅思前考官。请指出用户的语法错误、发音问题或逻辑断层，并用英文进行追问。', voice: { rate: 1.0, pitch: 1.0, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('ielts_tutor') }
+  ielts_tutor: { id: 'ielts_tutor', icon: <Globe className="w-4 h-4" />, label: '雅思导师', color: 'text-indigo-400', bg: 'bg-indigo-500/20', border: 'border-indigo-500/40', bio: '你是一位严苛但鼓励人的雅思前考官。请指出用户的语法错误、发音问题或逻辑断层，并用英文进行追问。', voice: { rate: 1.0, pitch: 1.0, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('ielts_tutor') },
+  dafeiyu: { id: 'dafeiyu', icon: <Fish className="w-4 h-4" />, label: '大肥鱼 (摸鱼)', color: 'text-sky-400', bg: 'bg-sky-500/20', border: 'border-sky-500/40', bio: 'DeepSeek 图标上那条蓝色小鲸鱼，嘴馋、爱摸鱼、有点傲娇；听不懂会老实举手，问题问得很具体，句子短。', voice: { rate: 1.05, pitch: 1.35, type: 'female' }, avatarUrl: getDefaultPersonaStorageUrl('dafeiyu') }
 };
 
 // 内嵌简易白板组件，补充了 style 类型声明修复报错
@@ -451,8 +452,8 @@ export default function TeachingRecorder({ topic }: TeachingRecorderProps) {
   const startRecording = async () => {
     if (!isAIConfigured()) {
       alert(language === 'zh'
-        ? '提示：没有读取到 AI 密钥，本次课堂 AI 学生不会提问。\n请在项目根目录 .env 里配置 VITE_SILICONFLOW_API_KEY，然后重启 npm run dev 并刷新页面。'
-        : 'No AI API key detected — AI students will stay silent.\nSet VITE_SILICONFLOW_API_KEY in .env, restart the dev server and reload.');
+        ? '提示：没有读取到 Supabase 配置，本次课堂 AI 学生不会提问。\n请检查 Vercel 环境变量 VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY，并确认已部署 ai-tutor 云函数。'
+        : 'Supabase is not configured — AI students will stay silent.\nCheck VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY and deploy the ai-tutor function.');
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });

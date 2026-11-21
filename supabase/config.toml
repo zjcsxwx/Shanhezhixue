@@ -3,3 +3,9 @@
 
 [functions.generate-persona-avatar]
 verify_jwt = true
+
+# 课堂 AI 学生提问（大肥鱼等学生），密钥只放服务端：
+#   supabase secrets set SILICONFLOW_API_KEY=sk-xxxx
+#   supabase functions deploy ai-tutor
+[functions.ai-tutor]
+verify_jwt = true
