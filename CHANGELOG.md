@@ -80,7 +80,7 @@ git revert <本次提交>
 - 新增云函数 `daily-report`：按北京时间取前一天，聚合 `study_sessions`（场次、平均分、公开数、讲稿字数、AI 提问数、热门话题），用大肥鱼（网站管理员）口吻生成 200–400 字日报并 upsert；幂等（同一天已生成则直接返回），模型不可用时退化成纯数据日报。
   - 注意：实际库里的表是 `study_sessions`（`supabase/migrations/20260219070232_create_teaching_sessions.sql` 里的 `sessions` 从未部署，也没有 duration、语速字段），统计口径只取真实存在的列，不补造数字。
 - 新增页面 `DailyReportPage`（路由 `daily`），首页顶栏加「日报」入口，列出最近 30 天日报与统计标签。
-- 新增 `.github/workflows/daily-report.yml`：每天 UTC 00:00（北京时间 08:00）POST 调函数，也支持手动补跑。
+- 新增 `.github/workflows/daily-report.yml`：每天 UTC 00:00（北京时间 08:00）POST 调函数，也支持手动补跑；函数幂等，定时任务用前端包里本来就公开的 anon key 调用即可，**不需要额外配置 secret**。
 
 ### 涉及文件
 
