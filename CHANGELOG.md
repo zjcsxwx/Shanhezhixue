@@ -42,7 +42,8 @@
 ### 变更内容
 
 - 新增表 `daily_reports`：一天一条（`report_date` 唯一），带 `stats` 统计快照；RLS 只开放读，写入只走 service_role。
-- 新增云函数 `daily-report`：按北京时间取前一天，聚合 `sessions`（场次、平均分、总时长、平均语速、AI 提问数、热门话题），用大肥鱼（网站管理员）口吻生成 200–400 字日报并 upsert；模型不可用时退化成纯数据日报，保证每天都有内容。
+- 新增云函数 `daily-report`：按北京时间取前一天，聚合 `study_sessions`（场次、平均分、公开数、讲稿字数、AI 提问数、热门话题），用大肥鱼（网站管理员）口吻生成 200–400 字日报并 upsert；幂等（同一天已生成则直接返回），模型不可用时退化成纯数据日报。
+  - 注意：实际库里的表是 `study_sessions`（`supabase/migrations/20260219070232_create_teaching_sessions.sql` 里的 `sessions` 从未部署，也没有 duration、语速字段），统计口径只取真实存在的列，不补造数字。
 - 新增页面 `DailyReportPage`（路由 `daily`），首页顶栏加「日报」入口，列出最近 30 天日报与统计标签。
 - 新增 `.github/workflows/daily-report.yml`：每天 UTC 00:00（北京时间 08:00）POST 调函数，也支持手动补跑。
 
@@ -61,8 +62,8 @@
 ### 验证方式
 
 - `npm run typecheck`：新增文件无类型错误（仓库原有 21 条未增加）。
-- 上线前置：SQL Editor 执行迁移；`supabase functions deploy daily-report`；GitHub 仓库加 secret `SUPABASE_SERVICE_KEY`。
-- 验收：Actions 手动 Run workflow → 返回 200 且 `daily_reports` 里出现前一天一条；首页点「日报」能看到正文与统计。
+- 已实测（2026-11-21）：`daily_reports` 建表成功；`daily-report` 已部署；用 anon key 调用返回 200 并生成 `2026-11-20` 一条日报；anon key 通过 REST 能读到该条，说明 RLS 读策略可用。
+- 定时：`.github/workflows/daily-report.yml` 每天 UTC 00:00 触发；函数用公开的 anon key 调用即可（幂等，重复调不会重复生成）。
 
 ### 回滚方式
 

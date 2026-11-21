@@ -37,18 +37,28 @@ function yesterdayInShanghai(): string {
 interface SessionRow {
   topic: string | null;
   score: number | null;
-  duration: number | null;
-  words_per_minute: number | null;
-  sentence_count: number | null;
-  ai_interactions: unknown;
+  ai_questions: string | null;
+  transcript: string | null;
+  is_published: boolean | null;
   created_at: string;
+}
+
+function countAiQuestions(raw: string | null): number {
+  if (!raw) return 0;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 function buildStats(rows: SessionRow[]) {
   const count = rows.length;
   const scores = rows.map((r) => r.score).filter((s): s is number => typeof s === 'number');
   const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const totalMinutes = Math.round(rows.reduce((a, b) => a + (b.duration ?? 0), 0) / 60);
+  const totalChars = rows.reduce((a, b) => a + (b.transcript ?? '').length, 0);
+  const published = rows.filter((r) => r.is_published).length;
 
   const topicCount = new Map<string, number>();
   for (const r of rows) {
@@ -61,15 +71,9 @@ function buildStats(rows: SessionRow[]) {
     .slice(0, 5)
     .map(([topic, n]) => ({ topic, count: n }));
 
-  const aiQuestions = rows.reduce((acc, r) => {
-    const arr = Array.isArray(r.ai_interactions) ? r.ai_interactions : [];
-    return acc + arr.length;
-  }, 0);
+  const aiQuestions = rows.reduce((acc, r) => acc + countAiQuestions(r.ai_questions), 0);
 
-  const wpm = rows.map((r) => r.words_per_minute).filter((v): v is number => typeof v === 'number');
-  const avgWpm = wpm.length ? Math.round(wpm.reduce((a, b) => a + b, 0) / wpm.length) : null;
-
-  return { count, avgScore, totalMinutes, topTopics, aiQuestions, avgWpm };
+  return { count, avgScore, totalChars, published, topTopics, aiQuestions };
 }
 
 Deno.serve(async (req: Request) => {
@@ -84,28 +88,41 @@ Deno.serve(async (req: Request) => {
   }
 
   let targetDate = yesterdayInShanghai();
+  let force = false;
   try {
-    const body = (await req.json().catch(() => ({}))) as { date?: string };
+    const body = (await req.json().catch(() => ({}))) as { date?: string; force?: boolean };
     if (body?.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) targetDate = body.date;
+    force = body?.force === true;
   } catch {
     // 没有 body 就用默认日期
   }
 
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
+  // 幂等：同一天已经生成过就直接返回，避免重复调用烧钱
+  const { data: existing } = await supabase
+    .from('daily_reports')
+    .select('report_date, title, body, stats')
+    .eq('report_date', targetDate)
+    .maybeSingle();
+
+  if (existing && !force) {
+    return jsonResponse({ ok: true, skipped: true, report_date: targetDate, report: existing });
+  }
+
   const from = `${targetDate}T00:00:00+08:00`;
   const to = `${targetDate}T23:59:59+08:00`;
 
   const { data: rows, error: queryError } = await supabase
-    .from('sessions')
-    .select('topic, score, duration, words_per_minute, sentence_count, ai_interactions, created_at')
+    .from('study_sessions')
+    .select('topic, score, ai_questions, transcript, is_published, created_at')
     .gte('created_at', from)
     .lte('created_at', to)
     .order('created_at', { ascending: true })
     .limit(500);
 
   if (queryError) {
-    console.error('[daily-report] 查询 sessions 失败', queryError.message);
+    console.error('[daily-report] 查询 study_sessions 失败', queryError.message);
     return jsonResponse({ error: 'query_failed', message: queryError.message }, 500);
   }
 
@@ -114,8 +131,8 @@ Deno.serve(async (req: Request) => {
   const statsText = [
     `讲课场次：${stats.count}`,
     stats.avgScore === null ? '平均分：无' : `平均分：${stats.avgScore}`,
-    `累计时长：${stats.totalMinutes} 分钟`,
-    stats.avgWpm === null ? '平均语速：无' : `平均语速：${stats.avgWpm} 字/分钟`,
+    `其中公开：${stats.published} 场`,
+    `累计讲稿字数：${stats.totalChars} 字`,
     `AI 学生提问次数：${stats.aiQuestions}`,
     stats.topTopics.length
       ? `热门话题：${stats.topTopics.map((t) => `${t.topic}（${t.count} 场）`).join('、')}`
@@ -163,7 +180,7 @@ Deno.serve(async (req: Request) => {
   if (!body) {
     // 模型不可用时退化成纯数据日报，保证每天都有内容
     body = stats.count
-      ? `今天（${targetDate}）站里上了 ${stats.count} 节课，平均分 ${stats.avgScore ?? '暂无'}，一共讲了 ${stats.totalMinutes} 分钟。AI 学生问了 ${stats.aiQuestions} 个问题。${
+      ? `今天（${targetDate}）站里上了 ${stats.count} 节课，平均分 ${stats.avgScore ?? '暂无'}，其中 ${stats.published} 节公开了。AI 学生一共问了 ${stats.aiQuestions} 个问题。${
           stats.topTopics.length ? `大家最关心的是${stats.topTopics[0].topic}。` : ''
         }继续来练，明天见。`
       : `今天（${targetDate}）站里一节课都没有。有点冷清，我也没吃到 token。明天来练一节？`;
