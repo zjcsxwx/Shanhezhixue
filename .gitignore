@@ -21,3 +21,6 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Supabase CLI 的本地状态（project-ref、临时文件），不要提交
+supabase/.temp/
