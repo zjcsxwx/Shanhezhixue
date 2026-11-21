@@ -8,6 +8,7 @@ import WatchPage from './pages/WatchPage';
 import NotificationsPage from './pages/NotificationsPage';
 import AssessmentPage from './pages/AssessmentPage';
 import BidPage from './pages/BidPage';
+import DailyReportPage from './pages/DailyReportPage';
 import { Languages } from 'lucide-react';
 
 function AppRouter() {
@@ -38,6 +39,7 @@ function AppRouter() {
       {currentPage === 'notifications' && <NotificationsPage />}
       {currentPage === 'assessment' && <AssessmentPage />}
       {currentPage === 'bid' && <BidPage />}
+      {currentPage === 'daily' && <DailyReportPage />}
     </>
   );
 }

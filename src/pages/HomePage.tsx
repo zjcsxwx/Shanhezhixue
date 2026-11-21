@@ -102,6 +102,14 @@ export default function HomePage() {
             <Bell className="w-5 h-5 md:w-6 md:h-6" />
             {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-softOrange rounded-full animate-pulse border-2 border-white"></span>}
           </button>
+          <button
+            onClick={() => navigate('daily')}
+            className="flex items-center gap-2 text-textLight hover:text-accent hover:bg-lightPink px-3 py-2 rounded-full transition-all text-sm font-semibold"
+            title="管理员日报"
+          >
+            <Sparkles className="w-5 h-5 md:w-6 md:h-6" />
+            <span className="hidden md:inline">日报</span>
+          </button>
           <button onClick={(e) => { e.preventDefault(); navigate('dashboard'); }} className="flex items-center gap-2 bg-accent hover:bg-accent/90 text-white text-sm font-semibold px-4 py-2 rounded-full transition-all duration-200 shadow-soft hover:shadow-card">
             <User className="w-4 h-4" />
             <span className="hidden sm:inline">个人主页</span>

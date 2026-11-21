@@ -1,0 +1,27 @@
+name: daily-report
+
+# 每天北京时间 08:00（UTC 00:00）生成前一天的日报。
+# 需要在仓库 Settings → Secrets and variables → Actions 里加一个 secret：
+#   SUPABASE_SERVICE_KEY = 项目的 service_role 密钥（Supabase Dashboard → Project Settings → API）
+# 手动补跑：Actions 页面选这个 workflow → Run workflow。
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call daily-report function
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST \
+            "https://cmquextmgrbmdimhvsfe.supabase.co/functions/v1/daily-report" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+          echo "HTTP $code"
+          cat /tmp/out.json
+          test "$code" = "200"

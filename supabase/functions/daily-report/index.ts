@@ -1,0 +1,184 @@
+/**
+ * 每日日报（服务端）：统计前一天的教学数据，用大肥鱼的口吻写成日报，写进 daily_reports。
+ *
+ * 调用方式（service_role 令牌，定时任务触发）：
+ *   POST /functions/v1/daily-report   body: { "date": "2026-11-20" }  // date 可省略，默认昨天
+ *
+ * 依赖（Supabase 自动注入）：
+ *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+ * 额外密钥：
+ *   SILICONFLOW_API_KEY（与 ai-tutor 共用，已设置）
+ */
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+
+const corsHeaders: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const DEFAULT_API_URL = 'https://api.siliconflow.cn/v1/chat/completions';
+const DEFAULT_MODEL = 'deepseek-ai/DeepSeek-V3';
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+/** 以北京时间取「昨天」的 YYYY-MM-DD */
+function yesterdayInShanghai(): string {
+  const now = new Date();
+  const shanghai = new Date(now.getTime() + 8 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000);
+  return shanghai.toISOString().slice(0, 10);
+}
+
+interface SessionRow {
+  topic: string | null;
+  score: number | null;
+  duration: number | null;
+  words_per_minute: number | null;
+  sentence_count: number | null;
+  ai_interactions: unknown;
+  created_at: string;
+}
+
+function buildStats(rows: SessionRow[]) {
+  const count = rows.length;
+  const scores = rows.map((r) => r.score).filter((s): s is number => typeof s === 'number');
+  const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const totalMinutes = Math.round(rows.reduce((a, b) => a + (b.duration ?? 0), 0) / 60);
+
+  const topicCount = new Map<string, number>();
+  for (const r of rows) {
+    const t = (r.topic ?? '').trim();
+    if (!t) continue;
+    topicCount.set(t, (topicCount.get(t) ?? 0) + 1);
+  }
+  const topTopics = [...topicCount.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([topic, n]) => ({ topic, count: n }));
+
+  const aiQuestions = rows.reduce((acc, r) => {
+    const arr = Array.isArray(r.ai_interactions) ? r.ai_interactions : [];
+    return acc + arr.length;
+  }, 0);
+
+  const wpm = rows.map((r) => r.words_per_minute).filter((v): v is number => typeof v === 'number');
+  const avgWpm = wpm.length ? Math.round(wpm.reduce((a, b) => a + b, 0) / wpm.length) : null;
+
+  return { count, avgScore, totalMinutes, topTopics, aiQuestions, avgWpm };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return jsonResponse({ error: 'method_not_allowed' }, 405);
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  const apiKey = (Deno.env.get('SILICONFLOW_API_KEY') ?? '').trim();
+  if (!supabaseUrl || !serviceKey) {
+    return jsonResponse({ error: 'missing_supabase_env' }, 500);
+  }
+
+  let targetDate = yesterdayInShanghai();
+  try {
+    const body = (await req.json().catch(() => ({}))) as { date?: string };
+    if (body?.date && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) targetDate = body.date;
+  } catch {
+    // 没有 body 就用默认日期
+  }
+
+  const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+  const from = `${targetDate}T00:00:00+08:00`;
+  const to = `${targetDate}T23:59:59+08:00`;
+
+  const { data: rows, error: queryError } = await supabase
+    .from('sessions')
+    .select('topic, score, duration, words_per_minute, sentence_count, ai_interactions, created_at')
+    .gte('created_at', from)
+    .lte('created_at', to)
+    .order('created_at', { ascending: true })
+    .limit(500);
+
+  if (queryError) {
+    console.error('[daily-report] 查询 sessions 失败', queryError.message);
+    return jsonResponse({ error: 'query_failed', message: queryError.message }, 500);
+  }
+
+  const stats = buildStats((rows ?? []) as SessionRow[]);
+
+  const statsText = [
+    `讲课场次：${stats.count}`,
+    stats.avgScore === null ? '平均分：无' : `平均分：${stats.avgScore}`,
+    `累计时长：${stats.totalMinutes} 分钟`,
+    stats.avgWpm === null ? '平均语速：无' : `平均语速：${stats.avgWpm} 字/分钟`,
+    `AI 学生提问次数：${stats.aiQuestions}`,
+    stats.topTopics.length
+      ? `热门话题：${stats.topTopics.map((t) => `${t.topic}（${t.count} 场）`).join('、')}`
+      : '热门话题：无',
+  ].join('\n');
+
+  const systemPrompt = `你是「山河智学」网站的管理员，也是那条叫大肥鱼的蓝色小鲸鱼。
+每天给站内用户写一篇昨日教学日报，语气像在群里随口讲话：短句、不客套、不吹牛，个别句子可以带点自己的小情绪（嘴馋、爱摸鱼），但别喧宾夺主。
+规则：
+- 只依据给的数据写，数据里没有的数字不许编（没课就说没课）。
+- 200–400 字，三段以内，不要标题、不要分点符号、不要 emoji 刷屏（最多一个）。
+- 有课的时候：说清场次、平均分、大家最关心什么话题，再给一句实在的建议。
+- 没课的时候：说清没课，顺口提醒一句可以来练练。
+- 不写「作为AI」「希望对你有帮助」这类话。`;
+
+  const userPrompt = `日期：${targetDate}\n${statsText}`;
+
+  let body = '';
+  try {
+    const apiUrl = (Deno.env.get('SILICONFLOW_API_URL') ?? DEFAULT_API_URL).trim();
+    const model = (Deno.env.get('SILICONFLOW_MODEL') ?? DEFAULT_MODEL).trim();
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0.7,
+        max_tokens: 900,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      body = (data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    } else {
+      console.error('[daily-report] 模型调用失败', response.status, (await response.text()).substring(0, 300));
+    }
+  } catch (error) {
+    console.error('[daily-report] 模型请求异常', error);
+  }
+
+  if (!body) {
+    // 模型不可用时退化成纯数据日报，保证每天都有内容
+    body = stats.count
+      ? `今天（${targetDate}）站里上了 ${stats.count} 节课，平均分 ${stats.avgScore ?? '暂无'}，一共讲了 ${stats.totalMinutes} 分钟。AI 学生问了 ${stats.aiQuestions} 个问题。${
+          stats.topTopics.length ? `大家最关心的是${stats.topTopics[0].topic}。` : ''
+        }继续来练，明天见。`
+      : `今天（${targetDate}）站里一节课都没有。有点冷清，我也没吃到 token。明天来练一节？`;
+  }
+
+  const title = `${targetDate} 教学日报`;
+
+  const { error: upsertError } = await supabase
+    .from('daily_reports')
+    .upsert({ report_date: targetDate, title, body, stats, updated_at: new Date().toISOString() }, { onConflict: 'report_date' });
+
+  if (upsertError) {
+    console.error('[daily-report] 写入 daily_reports 失败', upsertError.message);
+    return jsonResponse({ error: 'upsert_failed', message: upsertError.message }, 500);
+  }
+
+  return jsonResponse({ ok: true, report_date: targetDate, stats, body });
+});

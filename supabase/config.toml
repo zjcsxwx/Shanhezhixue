@@ -9,3 +9,8 @@ verify_jwt = true
 #   supabase functions deploy ai-tutor
 [functions.ai-tutor]
 verify_jwt = true
+
+# 每日日报（service_role 调用，定时任务触发）：
+#   supabase functions deploy daily-report
+[functions.daily-report]
+verify_jwt = true

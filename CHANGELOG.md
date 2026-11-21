@@ -31,6 +31,48 @@
 
 ---
 
+## [2026-11-21] 新增每日日报（管理员日报）
+
+**提交**：`待提交` ｜ **类型**：新增
+
+### 问题或背景
+
+站里没有「管理员每天发日报」的能力：`sessions` 只有原始课堂记录，没有任何汇总，也没有面向用户的日报页面。
+
+### 变更内容
+
+- 新增表 `daily_reports`：一天一条（`report_date` 唯一），带 `stats` 统计快照；RLS 只开放读，写入只走 service_role。
+- 新增云函数 `daily-report`：按北京时间取前一天，聚合 `sessions`（场次、平均分、总时长、平均语速、AI 提问数、热门话题），用大肥鱼（网站管理员）口吻生成 200–400 字日报并 upsert；模型不可用时退化成纯数据日报，保证每天都有内容。
+- 新增页面 `DailyReportPage`（路由 `daily`），首页顶栏加「日报」入口，列出最近 30 天日报与统计标签。
+- 新增 `.github/workflows/daily-report.yml`：每天 UTC 00:00（北京时间 08:00）POST 调函数，也支持手动补跑。
+
+### 涉及文件
+
+| 文件 | 变化 |
+| --- | --- |
+| `supabase/migrations/20261121000000_create_daily_reports.sql` | 新增建表 + RLS |
+| `supabase/functions/daily-report/index.ts` | 新增，约 190 行 |
+| `src/pages/DailyReportPage.tsx` | 新增页面 |
+| `src/App.tsx` | +2 行路由 |
+| `src/pages/HomePage.tsx` | +9 行「日报」入口 |
+| `.github/workflows/daily-report.yml` | 新增定时任务 |
+| `supabase/config.toml` | +5 行函数登记 |
+
+### 验证方式
+
+- `npm run typecheck`：新增文件无类型错误（仓库原有 21 条未增加）。
+- 上线前置：SQL Editor 执行迁移；`supabase functions deploy daily-report`；GitHub 仓库加 secret `SUPABASE_SERVICE_KEY`。
+- 验收：Actions 手动 Run workflow → 返回 200 且 `daily_reports` 里出现前一天一条；首页点「日报」能看到正文与统计。
+
+### 回滚方式
+
+```bash
+git revert <本次提交>
+```
+同名迁移用 `DROP TABLE daily_reports;` 回滚数据表。
+
+---
+
 ## [2026-11-21] AI 学生改为服务端提问，新增「大肥鱼」学生
 
 **提交**：`07718d8` ｜ **类型**：修复 + 新增
