@@ -3,6 +3,13 @@ export interface KnowledgePoint { id: string; title: string; summary: string; mo
 export interface ExamQuestion { id: string; type: string; module: string; knowledgePointId: string; prompt: string; options?: string[]; correctOption?: number; reference: string; rubric: string[]; maxScore: number; sourceText?: string; objective: boolean }
 export interface GradeRow { questionId: string; score: number | null; maxScore: number; objective: boolean; verdict: 'correct' | 'partial' | 'wrong' | 'ungraded'; feedback: string }
 
+/** 在字符预算内均衡抽取长教材的开头、中段与结尾；短文本原样保留。 */
+export function sampleText(content: string, maxChars: number): string {
+  const text = String(content ?? ''); const limit = Math.max(120, Math.floor(maxChars)); if (text.length <= limit) return text;
+  const window = Math.max(40, Math.floor((limit - 10) / 3)); const mid = Math.floor((text.length - window) / 2); const tail = text.length - window;
+  return `${text.slice(0, window)}\n…\n${text.slice(mid, mid + window)}\n…\n${text.slice(tail)}`;
+}
+
 export function parseBlueprint(text: unknown): BlueprintRow[] {
   const out: BlueprintRow[] = [];
   for (const line of String(text ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 12)) {
