@@ -43,4 +43,7 @@ assert.deepEqual(validatePracticePayload({ questions: [{ module: 'fr_zh', kind: 
 const generatedPrompt = buildPracticeMessages('法语笔译理论与实践考试', ['时态配合易错']);
 assert.match(generatedPrompt[0].content, /AI生成/);
 assert.match(generatedPrompt[1].content, /时态配合易错/);
+assert.match(generatedPrompt[0].content, /至少2题必须直接针对最靠前的薄弱考点/);
+assert.match(generatedPrompt[0].content, /不得原题重发/);
+assert.match(generatedPrompt[1].content, /按优先级/);
 console.log(`learning-core selftest PASS · ${ranked.length} ranked modules · metadata-only summaries · practice schema enforced`);
