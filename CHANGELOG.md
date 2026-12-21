@@ -21,6 +21,25 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 教材内容覆盖升至50%；B站自主写客户端与风控fixture
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 教材还债
+
+- 后台批次实际完成：本批32页尝试26成功6失败；最终云端 `prepared` 原始行95，与已测页去重后账本已覆盖待测89。
+- 最新真实账本：205页中已测掌握7、待巩固6、已覆盖待测89、未覆盖103；真实测试覆盖13页(6%)，内容覆盖102页(50%)。未将待测页计为掌握。
+- 失败累计6页，原因均为 `page_prep_validation_failed`（模型短引/题型结构未过严格校验），保留错误可重试，不计覆盖。剩余103未覆盖待继续。
+
+#### B站自主写客户端（仅fixture，尚未真机发送）
+
+- 新增独立 `tools/bili-node/lib/bili-autonomous.mjs`：仅本机保存的 SESSDATA+bili_jct；与仍永久只读的 `BiliReadOnlyClient` 分离。
+- 实现三类动作请求：收藏添加（x/v3/favorite/add，rid/type=2/add_media_ids）、评论（x/v2/reply/add，type=1/oid/message/plat）、私信（web_im send_msg，allowlist由上层传入）；每次带CSRF、Cookie只在请求头、最小间隔≥3秒、风险码 -352/-412/-101 抛 BiliRiskError，纯文本长度与目标校验。
+- 新增 `autonomous.selftest.mjs` 并纳入 `test:butler`：fixture核对URL/表单字段/CSRF/Cookie、输入拒绝、风控错误；**没有发任何真实收藏、评论或私信**。
+- 尚缺节点任务白名单扩展、自动化规则/审计表、幂等去重与配额、主人控制面板、真机预检；当前不能称为已能自主互动。
+
+---
+
 ### 2026-12-22 教材还债批量推进：内容覆盖由7%升至37%，真实测试覆盖仍6%
 
 **提交**：`1ffd983` ｜ **类型**：优化

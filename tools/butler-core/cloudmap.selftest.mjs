@@ -6,7 +6,7 @@ const fallback = createInitialButlerState();
 const raw = {
   settings: { persona: { name: '测试鱼', rigor: 91 }, goal: { title: '法语笔译期末考试', dailyMinutes: 35 }, paused: true, only_module: 'zh_fr' },
   budget: { dailyCap: 90000, monthlyCap: 900000, dailyUsed: 12000, monthlyUsed: 45000, byFeature: { '学习对话': 12000 } },
-  resources: [{ id: 'r1', title: '汉译法时态', creator: '老师', module: 'zh_fr', format: 'video', duration_minutes: 18, summary: '元数据摘要', takeaways: ['a','b'], evidence: 'metadata', reason: '薄弱项', status: 'new', search_keyword: '汉译法', bvid: 'BV1aaaaaaaaa', added_at: '2026-12-21T00:00:00Z' }],
+    resources: [{ id: 'r1', title: '汉译法时态', creator: '老师', module: 'zh_fr', format: 'video', duration_minutes: 18, summary: '元数据摘要', takeaways: ['a','b'], evidence: 'metadata', verification_status: 'verified', reason: '薄弱项', status: 'new', search_keyword: '汉译法', bvid: 'BV1aaaaaaaaa', added_at: '2026-12-21T00:00:00Z' }],
   events: [{ id: 9, created_at: '2026-12-21T00:01:00Z', kind: 'collect', title: '采集完成', detail: '只读', status: 'error', run_id: 'job-1', input_tokens: 0, output_tokens: 0 }],
   memories: [{ id: 'm1', type: 'working', label: '临时', detail: 'x', source: '', confidence: 0.5, locked: false, created_at: '2026-12-21T00:00:00Z' }],
   messages: [{ id: 'msg1', role: 'assistant', content: '你好', created_at: '2026-12-21T00:02:00Z' }],

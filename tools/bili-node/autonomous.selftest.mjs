@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { BiliAutonomousClient } from './lib/bili-autonomous.mjs';
+const calls=[]; let next={code:0,data:{rpid:123}};
+const fetchImpl=async(url,opt)=>{calls.push({url,opt});return {ok:true,async json(){return next;}};};
+const client=new BiliAutonomousClient({sessdata:'test-cookie-not-real',bili_jct:'test-csrf'}, {fetchImpl,sleep:async()=>{},minGapMs:3000});
+await client.addFavorite({aid:12345,mediaId:'987'}); let b=new URLSearchParams(calls.at(-1).opt.body); assert.match(calls.at(-1).url,/favorite\/add/); assert.equal(b.get('rid'),'12345'); assert.equal(b.get('add_media_ids'),'987'); assert.equal(b.get('csrf'),'test-csrf'); assert.equal(calls.at(-1).opt.headers.cookie.includes('SESSDATA='),true);
+await client.postComment({aid:12345,message:'基于完整字幕的总结：这条讲词性转换。'}); b=new URLSearchParams(calls.at(-1).opt.body); assert.match(calls.at(-1).url,/reply\/add/); assert.equal(b.get('type'),'1'); assert.equal(b.get('oid'),'12345'); assert.equal(b.get('csrf'),'test-csrf');
+next={code:0,data:{msg_key:'k'}}; await client.sendMessage({receiverId:'456',content:'今日已核验学习摘要'}); b=new URLSearchParams(calls.at(-1).opt.body); assert.equal(b.get('msg[receiver_id]'),'456'); assert.equal(b.get('msg[content]'),'今日已核验学习摘要');
+await assert.rejects(()=>client.postComment({aid:1,message:'x'}),/INVALID_COMMENT/); await assert.rejects(()=>client.sendMessage({receiverId:'abc',content:'x'}),/INVALID_DM/); await assert.rejects(()=>client.addFavorite({aid:'x',mediaId:''}),/INVALID_FAVORITE_TARGET/);
+next={code:-352,message:'risk control'}; await assert.rejects(()=>client.addFavorite({aid:1,mediaId:'2'}),/Bili risk/);
+console.log('bili autonomous selftest PASS · favorite/comment/DM csrf · input validation · risk error · no network or real credentials');
