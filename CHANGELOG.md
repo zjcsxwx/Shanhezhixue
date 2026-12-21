@@ -23,7 +23,7 @@
 
 ### 2026-12-22 页面打开期间的实时 conductor：任务刷新、提交后唤醒、活跃计划自动tick
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`f43d0a9` ｜ **类型**：新增
 
 - ButlerPage 在云端主人打开期间启动轻量 conductor：进入立即运行，每90秒串行执行 `syncStudyTasksCloud`→`brainBootstrapCloud`→仅对 `status=active` 的计划调用 planTickCloud；单个tick busy/异常不阻塞其他计划；组件卸载清理定时器并阻止后续tick。
 - 多标签/并发由现有30秒tick租约保护；主人计划仍受真实证据门禁保护（无证据返回awaitingOwner，不标done）；自主检索步骤仍受规则总暂停/搜索开关保护。草稿与暂停计划绝不自动推进。
