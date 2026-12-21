@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { canonicalizeDiagnosis, fallbackAnalysis, gradeObjective, parseBlueprint, sampleText, validateExamPayload } from '../../supabase/functions/_shared/examCore.ts';
-import { recommendNextExam } from '../../src/lib/examRecommend.ts';
+import { buildNextExamOptions, recommendNextExam } from '../../src/lib/examRecommend.ts';
 const bp = parseBlueprint('单项选择|2|5|客观\n法译汉|1|20|主观'); assert.equal(bp.length, 2); assert.equal(bp[0].objective, true); assert.equal(bp[1].objective, false);
 assert.equal(parseBlueprint('').length, 0); assert.equal(parseBlueprint('判断题|99|999').at(0).count, 20); assert.throws(() => parseBlueprint(Array(12).fill('单选|10|5').join('\n')), /too_many/);
 const payload = { knowledge_points: [{ id: 'kp1', title: '法译汉长句主干', summary: '先找谓语主干', module: 'fr_zh', source_title: '测试教材', evidence_quote: '先找谓语' }, { id: 'kp2', title: '汉译法时态配合', summary: '主从时态配合' }], questions: [
@@ -24,4 +24,6 @@ const rec2 = recommendNextExam([submittedPaper], masteryLow); assert.equal(rec2.
 const variant = { id: 'v1', title: '变式整卷', status: 'ready', exam_type: '教材卷', analysis: { target_weak_points: ['汉语四字格的法译策略'] } }; const rec3 = recommendNextExam([submittedPaper, variant], masteryLow); assert.equal(rec3.kind, 'existing_variant'); assert.equal(rec3.paperId, 'v1');
 assert.equal(recommendNextExam([submittedPaper], [{ ...masteryLow[0], accuracy: 75, status: '基本掌握' }]).kind, 'generate_paper');
 const archivedMicro = { ...existingMicro, status: 'archived' }; assert.equal(recommendNextExam([submittedPaper, archivedMicro], masteryLow).kind, 'generate_micro', '归档微卷不算已有待做');
+const fullVariant = { ...variant, duration_minutes: 90, total_score: 100, questions: [{}, {}, {}, {}, {}, {}, {}], title: '易错变式整卷' }; const opts = buildNextExamOptions([submittedPaper, existingMicro, fullVariant], masteryLow); assert.equal(opts.length, 3); assert.equal(opts[0].id, 'repair'); assert.equal(opts[0].action, 'open_paper'); assert.equal(opts[0].recommended, true); assert.equal(opts[1].id, 'transfer'); assert.equal(opts[1].action, 'open_paper'); assert.equal(opts[2].id, 'diagnose'); assert.equal(opts[2].action, 'open_generator'); assert.equal(opts[2].recommended, undefined);
+const noMicro = buildNextExamOptions([submittedPaper], masteryLow); assert.equal(noMicro[0].action, 'generate_micro'); assert.equal(noMicro[1].action, 'open_generator'); assert.equal(noMicro[2].action, 'open_generator');
 console.log('exam selftest PASS · blueprint parse · mixed objective/open validation · grading · weak points · next-exam recommendation');
