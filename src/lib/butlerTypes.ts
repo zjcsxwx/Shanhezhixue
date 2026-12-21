@@ -32,6 +32,7 @@ export interface ButlerGoal {
   currentLevel: string;
 }
 
+export interface LearningCard { knowledge_point: string; plain_explanation: string; table?: { columns: string[]; rows: string[][] }; memory_tip?: string; diagram_steps?: string[]; mini_example?: string }
 export interface ButlerResource {
   id: string;
   title: string;
@@ -130,7 +131,7 @@ export interface PracticeAttempt {
 answer: string;
 submittedAt: string;
 localScore?: number;
-feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string; weakPoint?: string; weakPointId?: string; weakPointSpecific?: boolean };
+  feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string; weakPoint?: string; weakPointId?: string; weakPointSpecific?: boolean; learningCard?: LearningCard };
 referenceSeen: boolean;
 }
 

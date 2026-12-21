@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { buildStyleGuide, classifyKnowledgePoint, parseTextbookPages, reviewSchedule } from '../../supabase/functions/_shared/learningLoops.ts';
 import { deriveStudyTasks, nudgeSummary } from '../../supabase/functions/_shared/studyTasks.ts';
+import { fallbackCards, sanitizeLearningCards } from '../../supabase/functions/_shared/learningCards.ts';
 const parsed = parseTextbookPages('【第 1 页】\n词语与语境\n【第 3 页】\n翻译需要理解\n【第 3 页】\n重复页忽略');
 assert.deepEqual(parsed.map((p) => p.page_no), [1, 3]); assert.match(parsed[1].content, /翻译需要理解/);
 assert.deepEqual(parseTextbookPages('没有页标记的短文本'), []);
@@ -25,3 +26,6 @@ const seeds = deriveStudyTasks({ papers: [{ id: 'p1', title: '变式整卷', sta
 assert.equal(seeds.filter((t) => t.task_kind === 'exam_paper' || t.task_kind === 'micro_drill').length, 2); assert.ok(seeds.find((t) => t.title === '教材学习与检验：《测试教材》待准备 10 页 · 内容已备 0 页').status === 'awaiting_evidence'); assert.ok(seeds.filter((t) => t.task_kind === 'recall').every((t) => t.status === 'awaiting_owner')); assert.ok(seeds.findIndex((t) => t.task_kind === 'textbook_pages') < seeds.findIndex((t) => t.task_kind === 'micro_drill'));
 const nudge = nudgeSummary(seeds.map((t, i) => ({ ...t, id: String(i) }))); assert.equal(nudge.pending, 5); assert.equal(nudge.top.length, 3); assert.ok(nudge.minutes > 0);
 console.log('learning loops PASS · page index parse · spaced schedule read-only passage of time · self-layer style with rubric boundary');
+const cards=sanitizeLearningCards([{knowledge_point:'限定词',plain_explanation:'中文没有冠词，法译汉时不能硬搬le/la，要看它到底指哪个人或物。',table:{columns:['项目','容易错','正确做法'],rows:[['定冠词','每个le都翻成这','只在该强调特指时翻这/那个']]},memory_tip:'泛指不译这，特指才出手',diagram_steps:['找名词','看限定词是否特指','决定是否写这/那个'],mini_example:'le livre 泛指一本书时不硬译成这本书'}]);
+assert.equal(cards.length,1); assert.equal(cards[0].table.rows.length,1); assert.equal(cards[0].diagram_steps.length,3); assert.equal(sanitizeLearningCards([{knowledge_point:'',plain_explanation:'x'}]).length,0); const fb=fallbackCards({mistake_examples:[{knowledge_point:'四字格',why_wrong:'逐字硬译',correct_approach:'先抓整体意象再重组',variant_hint:'先意译后润色'}],weak_points:[]}); assert.equal(fb.length,1); assert.equal(fb[0].memory_tip,'先意译后润色'); assert.ok(fb[0].table.columns.length>=2);
+console.log('learning cards PASS · plain explanation · comparison table · memory tip · step diagram · fallback from real mistakes');
