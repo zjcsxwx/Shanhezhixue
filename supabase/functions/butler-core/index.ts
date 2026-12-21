@@ -422,7 +422,8 @@ async function addPlanRun(admin: SupabaseClient, ownerId: string, planId: string
 /** 自主计划步骤执行器：基于真实信号/资源产出可复盘结果；检索类步骤排入 B 站只读队列，其余走受预算约束的模型。 */
 async function executeAutonomousStep(admin: SupabaseClient, ownerId: string, plan: any, item: any, history: any[]) {
   const title = String(item.title ?? '').slice(0, 160); const detail = String(item.detail ?? '').slice(0, 800);
-  if (/检索|采集|搜索|筛选|整理.*资料|学习资源/.test(title)) {
+ if (/检索|采集|搜索|筛选|整理.*资料|学习资源/.test(title)) {
+ const { data: automation } = await admin.from('butler_bili_automation_rules').select('paused,search_enabled').eq('owner_id', ownerId).maybeSingle(); if (!automation || automation.paused || !automation.search_enabled) return { result: 'B站自主检索未启用：规则面板默认暂停或搜索开关关闭，本轮没有排队、没有访问外部站点、没有伪造检索结果。', meta: { executor: 'blocked_by_automation_rules', reason: !automation ? 'no_rules_default_paused' : automation.paused ? 'paused' : 'search_disabled' } };
     const keywords = ['法译汉 技巧', '汉译法 翻译', '翻译批评与赏析'];
     const { data: existingJob } = await admin.from('butler_connector_jobs').select('id,status,created_at').eq('owner_id', ownerId).eq('job_type', 'bili_discover').in('status', ['pending', 'claimed']).gte('created_at', new Date(Date.now() - 6 * 3600_000).toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle();
     if (existingJob?.id) return { result: `复用未完成的 B 站只读检索任务 ${existingJob.id}（${existingJob.status}，最近 6 小时内）。不重复排队，待节点完成后再读取新资源证据。`, meta: { executor: 'bilibili_readonly_queue', jobId: existingJob.id, reused: true, status: existingJob.status, keywords } };
