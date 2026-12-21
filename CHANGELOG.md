@@ -23,7 +23,7 @@
 
 ### 2026-12-22 四条视频全部取得完整正文并重做摘要：两条无字幕视频完成本地ASR核验
 
-**提交**：`待提交` ｜ **类型**：里程碑
+**提交**：`dacb647` ｜ **类型**：里程碑
 
 - 在工作区独立目录安装 faster-whisper 1.2.1 CPU/int8，模型 small 从镜像下载缓存；未改系统Python。新增 `tools/video-verify/prepare-audio.mjs`：经本人凭据读取两条公开音频轨、保留完整音频到工作区临时目录，再由 ffmpeg 转16k单声道WAV；不输出直链/Cookie、不上传媒体。实际音频：BV1G54y1X75D约661.21秒、BV1Zk4y1q7ap约1588.36秒，均完整取得。
 - 新增 `tools/video-verify/transcribe.py`：直接读WAV为numpy数组绕开av解码兼容问题，faster-whisper small多语言、语言自动识别zh、beam2、整轨无截断，逐段JSON含起止时间/文本并保存；未打印或提交转写正文。
