@@ -8,6 +8,9 @@ const sql = fs.readFileSync(path.join(root, 'supabase/migrations/20261221000000_
 const gateway = fs.readFileSync(path.join(root, 'supabase/functions/_shared/modelGateway.ts'), 'utf8');
 const core = fs.readFileSync(path.join(root, 'supabase/functions/butler-core/index.ts'), 'utf8');
 const report = fs.readFileSync(path.join(root, 'supabase/functions/daily-report/index.ts'), 'utf8');
+const httpShared = fs.readFileSync(path.join(root, 'supabase/functions/_shared/http.ts'), 'utf8');
+assert.match(httpShared, /localhost\|\\\[::1\\\]/);
+assert.match(httpShared, /allowed\.includes\(origin\) \|\| loopback \? origin : allowed\[0\]/);
 
 // 客户端 RLS 只读，所有写操作由 service_role Edge 完成。
 assert.equal(/create policy "butler_[a-z_]+_owner_all"/.test(sql), false);

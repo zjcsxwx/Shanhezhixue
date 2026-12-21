@@ -21,6 +21,30 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 修复 DSH 回环来源访问 Edge Functions 的 CORS
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题或背景
+
+插件已能登录 Supabase Auth，但面板同步显示 `Failed to fetch`。原因是 `SITE_ORIGIN` 仅放行 Vercel 来源，DSH 桌面渲染器从 `http://127.0.0.1:<动态端口>` 请求 Edge Functions 时被浏览器 CORS 拦截。
+
+#### 变更内容
+
+- `_shared/http.ts` 在显式允许域名之外，仅额外信任 `http(s)://127.0.0.1|localhost|[::1]` 回环来源并回显 Origin；其他来源仍返回站点生产来源，不获授权读取。
+- 增加安全回归断言，重新部署 `butler-core`、`ai-tutor`、`daily-report`。
+
+#### 验证方式
+
+- 十组本地自测通过。
+- 线上 OPTIONS：DSH 来源 `http://127.0.0.1:51561` 与 Vercel 来源均回显自身；`https://evil.example` 仅收到 Vercel 来源，无法读取响应。DSH 面板已保存的登录会话点击同步即可恢复，无需重新登录或重启。
+
+#### 回滚方式
+
+恢复 `_shared/http.ts` 上一版并重新部署三个函数；插件与数据不受影响。
+
+---
+
 ### 2026-12-21 DSH 固定左栏大肥鱼插件与网站记忆互通
 
 **提交**：`a2c293b` ｜ **类型**：新增

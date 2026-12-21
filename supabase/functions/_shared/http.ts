@@ -1,7 +1,9 @@
 export function corsHeaders(req: Request): Record<string, string> {
   const allowed = (Deno.env.get('SITE_ORIGIN') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   const origin = req.headers.get('origin') ?? '';
-  const allowOrigin = allowed.length === 0 ? '*' : (allowed.includes(origin) ? origin : allowed[0]);
+  // DSH 桌面渲染器从回环动态端口发起请求，端口每次启动可能变化；仅额外信任回环 HTTP(S) 来源。
+  const loopback = /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin);
+  const allowOrigin = allowed.length === 0 ? '*' : (allowed.includes(origin) || loopback ? origin : allowed[0]);
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-butler-node-token',
