@@ -17,5 +17,6 @@ export const planGenerateCloud = (input: { title: string; goal: string; planType
 export const planSaveCloud = (input: Record<string, unknown>) => invoke<Plan>('plan_save', input);
 export const planStatusCloud = (id: string, status: string) => invoke<Plan>('plan_set_status', { id, status });
 export const planTickCloud = (id: string) => invoke<{ plan: Plan; run: PlanRun; done: boolean }>('plan_tick', { id });
+export const planOwnerConfirmCloud = (planId: string, itemId: string, note: string) => invoke<{ item: PlanItem; alreadyDone?: boolean }>('plan_owner_confirm', { planId, itemId, note });
 export const planRollbackCloud = (id: string, version: number) => invoke<{ plan: Plan }>('plan_rollback', { id, version });
 export const planChooseCloud = (choiceId: string, optionIndex: number) => invoke<{ id: string; selectedIndex: number }>('plan_choose', { choiceId, optionIndex });
