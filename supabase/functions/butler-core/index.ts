@@ -376,7 +376,7 @@ async function ensurePractice(ownerId: string, admin: SupabaseClient, runId: str
 }
 
 async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {
-  const [settings, memories, signals, corpus, plans, items, revisions, runs] = await Promise.all([
+  const [settings, memories, signals, corpus, plans, items, revisions, runs, choices] = await Promise.all([
     admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
     admin.from('butler_memories').select('id,type,label,detail,source,confidence,locked,tier,strength,reinforcement_count,last_reinforced_at,created_at,updated_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(160),
     admin.from('butler_profile_signals').select('id,kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
@@ -385,8 +385,9 @@ async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {
     admin.from('butler_plan_items').select('*').eq('owner_id', ownerId).order('position', { ascending: true }).limit(500),
     admin.from('butler_plan_revisions').select('id,plan_id,version,reason,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
     admin.from('butler_plan_runs').select('id,plan_id,run_no,actor,action,summary,status,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
+    admin.from('butler_plan_choices').select('id,plan_id,item_id,prompt,options,reason,status,selected_index,created_at,resolved_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(80),
   ]);
-  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], signals: signals.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], serverTime: new Date().toISOString() };
+  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], signals: signals.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], choices: choices.data ?? [], serverTime: new Date().toISOString() };
 }
 
 async function savePlanRevision(admin: SupabaseClient, ownerId: string, plan: any, items: any[], reason: string) {
@@ -725,9 +726,37 @@ Deno.serve(async (req: Request) => {
     if (action === 'plan_tick') {
       const id = String(body.id ?? ''); const { data: plan } = await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle();
       if (!plan) return json(req, { ok: false, error: 'plan_not_found' }, 404);
-      if (plan.plan_type !== 'autonomous' || plan.status !== 'active') return json(req, { ok: false, error: 'autonomous_plan_not_active' }, 409);
+      if (plan.status !== 'active') return json(req, { ok: false, error: 'plan_not_active' }, 409);
       const { data: current } = await admin.from('butler_plan_items').select('*').eq('plan_id', id).eq('owner_id', ownerId).order('position', { ascending: true });
       const before = normalizePlanItems((current ?? []).map((x: any) => ({ title: x.title, detail: x.detail, status: x.status }))); if (!before.length) return json(req, { ok: false, error: 'plan_has_no_items' }, 409);
+      const { data: pendingChoice } = await admin.from('butler_plan_choices').select('id,plan_id,item_id,prompt,options,reason,status,selected_index,created_at').eq('plan_id', id).eq('owner_id', ownerId).eq('status', 'pending').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      if (pendingChoice) return json(req, { ok: true, data: { plan, run: null, done: false, awaitingChoice: pendingChoice } });
+      // 主人计划同样自动推进，但遇到需要价值排序或路线取舍的分叉时暂停，生成 2–3 个方案交回主人选择。
+      if (plan.plan_type === 'owner') {
+        const activeIndex = before.findIndex((x) => x.status === 'in_progress'); const nextIndex = before.findIndex((x, i) => i > activeIndex && x.status === 'pending');
+        if (activeIndex >= 0 && nextIndex >= 0) {
+          const nextItem = before[nextIndex]; let needsChoice = false; let question = ''; let options: { label: string; detail: string }[] = []; let reason = '';
+          try {
+            const decision = await callMeteredModel(admin, { ownerId, runId: createId('plan-choice'), feature: '学习计划分支判断', maxTokens: 650, temperature: 0.25, jsonMode: true, messages: [
+              { role: 'system', content: '你是学习计划的分叉检测器。主人计划自动推进到一个步骤完成后，判断下一步是否存在两种以上真正不同的做法、路线或价值取舍，必须由主人本人决定。例行执行或只有一种自然做法时 needsChoice=false。不要替主人选择。只输出 JSON：{"needsChoice":true或false,"question":"要主人决定的具体问题","reason":"为何存在分歧","options":[{"label":"方案短名","detail":"做法、收益与代价，控制在80字内"}]}。needsChoice=true 时 options 必须 2 到 3 个且互斥。' },
+              { role: 'user', content: `计划：${plan.title}\n目标：${plan.goal}\n刚推进的步骤：${before[activeIndex].title}（${before[activeIndex].detail || '无补充'}）\n下一步：${nextItem.title}（${nextItem.detail || '无补充'}）` },
+            ] });
+            const parsed = JSON.parse(decision.content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+            needsChoice = parsed?.needsChoice === true; question = String(parsed?.question ?? '').slice(0, 240); reason = String(parsed?.reason ?? '').slice(0, 300);
+            options = (Array.isArray(parsed?.options) ? parsed.options : []).slice(0, 3).map((o: any) => ({ label: String(o?.label ?? '').trim().slice(0, 60), detail: String(o?.detail ?? '').trim().slice(0, 240) })).filter((o: any) => o.label && o.detail);
+          } catch (error) { if (!(error instanceof BudgetExceededError) && !(error instanceof MissingModelConfigError)) console.error('[butler-core] decision gate fallback', error instanceof Error ? error.message : error); needsChoice = /选择|方案|路线|策略|取舍|对比|决定|或是|还是/.test(`${nextItem.title} ${nextItem.detail || ''}`); if (needsChoice) { question = `下一步「${nextItem.title}」存在不同做法，你更愿意选哪条？`; options = [{ label: '稳妥巩固', detail: '先复习已暴露的薄弱点，把正确率与证据补足后再扩展。' }, { label: '挑战迁移', detail: '直接换语境与题型，在更高难度中检验是否真正掌握。' }]; reason = '模型分支判断不可用，按步骤标题中的决策信号启用保底方案。'; } }
+          if (needsChoice && options.length >= 2) {
+            await admin.from('butler_plan_items').update({ status: 'done', updated_at: new Date().toISOString() }).eq('id', current![activeIndex].id).eq('owner_id', ownerId);
+            await admin.from('butler_plan_items').update({ status: 'blocked', updated_at: new Date().toISOString() }).eq('id', current![nextIndex].id).eq('owner_id', ownerId);
+            const choicePrompt = question || `下一步「${nextItem.title}」有多种可行方案，你想怎么走？`;
+            const { data: choice, error: choiceErr } = await admin.from('butler_plan_choices').insert({ owner_id: ownerId, plan_id: id, item_id: current![nextIndex].id, prompt: choicePrompt, options, reason: reason || `下一步：${nextItem.title}`, status: 'pending' }).select('id,plan_id,item_id,prompt,options,reason,status,selected_index,created_at').single();
+            if (choiceErr) throw new Error(`CHOICE_CREATE:${choiceErr.message}`);
+            const after = before.map((x, i) => ({ ...x, status: i === activeIndex ? 'done' : i === nextIndex ? 'blocked' : x.status })); const updatedPlan = { ...plan, updated_at: new Date().toISOString() };
+            const run = await addPlanRun(admin, ownerId, id, 'owner', 'choice_requested', `完成「${before[activeIndex].title}」后检测到分叉，计划暂停等待主人选择：${choicePrompt}`, 'warn', snapshotPlan(updatedPlan, after));
+            return json(req, { ok: true, data: { plan: updatedPlan, run, done: false, awaitingChoice: choice } });
+          }
+        }
+      }
       const adv = advanceAutonomousItems(before); let after: any[] = adv.items; let updatedPlan = plan; let actionName = adv.action; let summary = adv.summary;
       if (adv.finishedCycle && Number(plan.auto_cycles) < Number(plan.max_auto_cycles)) {
         const cycle = Number(plan.auto_cycles) + 1; after = appendIterationItems(adv.items, cycle);
@@ -745,8 +774,24 @@ Deno.serve(async (req: Request) => {
         for (let i = 0; i < after.length; i++) { if (after[i].status !== before[i].status) await admin.from('butler_plan_items').update({ status: after[i].status, updated_at: new Date().toISOString() }).eq('id', current![i].id).eq('owner_id', ownerId); }
         await admin.from('butler_plans').update({ updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId); updatedPlan = { ...plan, updated_at: new Date().toISOString() };
       }
-      const run = await addPlanRun(admin, ownerId, id, 'autonomous', actionName, summary, 'ok', snapshotPlan(updatedPlan, after));
+      const actor = plan.plan_type === 'autonomous' ? 'autonomous' : 'owner';
+      const run = await addPlanRun(admin, ownerId, id, actor, actionName, summary, 'ok', snapshotPlan(updatedPlan, after));
       return json(req, { ok: true, data: { plan: updatedPlan, run, done: updatedPlan.status === 'completed' } });
+    }
+    if (action === 'plan_choose') {
+      const choiceId = String(body.choiceId ?? ''); const optionIndex = Number(body.optionIndex);
+      const { data: choice } = await admin.from('butler_plan_choices').select('*').eq('id', choiceId).eq('owner_id', ownerId).eq('status', 'pending').maybeSingle();
+      if (!choice) return json(req, { ok: false, error: 'choice_not_found' }, 404);
+      const opts = Array.isArray(choice.options) ? choice.options : []; if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= opts.length) return json(req, { ok: false, error: 'invalid_choice_option' }, 400);
+      const selected = opts[optionIndex]; const now = new Date().toISOString();
+      if (choice.item_id) {
+        const { data: item } = await admin.from('butler_plan_items').select('id,title,detail').eq('id', choice.item_id).eq('owner_id', ownerId).maybeSingle();
+        if (item) await admin.from('butler_plan_items').update({ status: 'pending', detail: `${item.detail ? item.detail + '\n' : ''}主人选择：${selected.label}——${selected.detail}`, updated_at: now }).eq('id', item.id).eq('owner_id', ownerId);
+      }
+      await admin.from('butler_plan_choices').update({ status: 'resolved', selected_index: optionIndex, resolved_at: now }).eq('id', choice.id).eq('owner_id', ownerId);
+      await addPlanRun(admin, ownerId, choice.plan_id, 'owner', 'choice_resolved', `主人选择「${selected.label}」：${selected.detail}`, 'ok');
+      await addEvent(admin, ownerId, { kind: 'plan', title: '主人选定计划分叉方案', detail: `${selected.label}——${selected.detail}` });
+      return json(req, { ok: true, data: { id: choice.id, selectedIndex: optionIndex, selected } });
     }
     if (action === 'plan_rollback') {
       const id = String(body.id ?? ''); const targetVersion = Number(body.version); if (!id || !Number.isInteger(targetVersion)) return json(req, { ok: false, error: 'missing_plan_revision' }, 400);

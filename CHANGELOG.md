@@ -21,6 +21,41 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 主人计划自动推进与多方案决策闸门
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+用户选择账号直连与 DSH 后台自主推进；进一步要求主人学习计划也自动推进迭代，遇到多个可选方案时停下交给主人决定。
+
+#### 变更内容
+
+- 新增 `butler_plan_choices` 表与 RLS 只读策略，保存待选问题、2–3 个互斥方案、理由与选择结果。
+- `plan_tick` 对 owner 计划开放自动推进；完成当前步骤前调用统一模型网关判断下一步是否存在真实路线或价值取舍，是则生成选项、将下一步标 blocked、记录 `choice_requested` 并暂停；重复 tick 返回同一待选项且不再调用模型。模型不可用时按决策关键词生成稳妥巩固/挑战迁移两案保底。
+- 新增 `plan_choose`：主人选择后写入 selected_index/resolved，下一步解除 blocked 并附带选择依据，记录 `choice_resolved`，下次 tick 继续自动推进。
+- 网站脑图计划卡显示待选问题与方案按钮；自主定时器同时推进两条轨道的 active 计划并跳过待选计划。
+- DSH 插件后台 tick 同样涵盖主人计划并尊重待选闸门；插件面板计划页不再只显示 autonomous。
+- `brain_bootstrap` 增加 choices 返回，函数与数据库迁移已部署。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221000400_plan_choices.sql`、`supabase/functions/butler-core/index.ts`
+- `src/api/brainCloud.ts`、`src/components/BrainWorkspace.tsx`
+- `dsh-plugin/dafeiyu-second-brain/client.js`（已重新安装）
+- `tools/butler-core/live.brain-e2e.mjs`
+
+#### 验证方式
+
+- `tsc --noEmit` 0 错误、Vite 构建通过、十组回归通过。
+- 线上临时用户 E2E：owner tick 自动开始，第二次遇到「选择下一周复习路线」生成至少两案并暂停，重复 tick 不前进；主人选第一案后再次 tick 正常推进下一步。自主计划与回退回归继续通过，临时用户已删除。
+
+#### 回滚方式
+
+恢复后端与前端上一版本；待选记录表可保留。若需停用自动推进，暂停具体计划或移除插件全局 tick。
+
+---
+
 ### 2026-12-21 大肥鱼浮动窗口、拖拽上传语料与后台自主计划推进
 
 **提交**：`26594db` ｜ **类型**：新增

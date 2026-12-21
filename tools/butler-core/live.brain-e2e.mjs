@@ -30,8 +30,13 @@ try {
   b = await ok('brain_bootstrap', {}, jwt); assert.equal(b.corpus.filter((x) => x.status === 'active').length, 1); assert.deepEqual(b.corpus.find((x) => x.status === 'active').tags, ['法译汉','长句','主语']); console.log('PASS 在线上传、查看、编辑、标签与归档语料');
 
   const generated = await ok('plan_generate', { title: '法语笔译冲刺', goal: '一个月内提高法译汉长句准确性', planType: 'owner' }, jwt); assert.ok(generated.items.length >= 3); console.log(`PASS 在线生成计划草案（${generated.source}，${generated.items.length} 步）`);
-  const ownerPlan = await ok('plan_save', { planType: 'owner', title: '我的冲刺计划', goal: '本周完成五个法译汉练习', status: 'active', items: [{ title: '精读一篇法译汉案例', detail: '写出三条判断依据' }, { title: '复盘错题', detail: '重写判据' }] }, jwt);
-  const rejectedTick = await edge('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(rejectedTick.status, 409); assert.equal(rejectedTick.data?.error, 'autonomous_plan_not_active');
+  const ownerPlan = await ok('plan_save', { planType: 'owner', title: '我的冲刺计划', goal: '本周完成五个法译汉练习', status: 'active', items: [{ title: '完成最近一组法译汉并整理错因', detail: '写出三条判断依据' }, { title: '选择下一周复习路线', detail: '在专项突破与综合模拟之间做取舍' }] }, jwt);
+  const ot1 = await ok('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(ot1.run.action, 'step_started'); assert.equal(ot1.run.actor, 'owner');
+  const ot2 = await ok('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(ot2.awaitingChoice?.status, 'pending'); assert.ok(ot2.awaitingChoice.options.length >= 2); assert.equal(ot2.run.action, 'choice_requested');
+  const waitingAgain = await ok('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(waitingAgain.awaitingChoice.id, ot2.awaitingChoice.id, '待选择时重复 tick 不调用模型也不前进');
+  const picked = await ok('plan_choose', { choiceId: ot2.awaitingChoice.id, optionIndex: 0 }, jwt); assert.equal(picked.selectedIndex, 0);
+  const ot3 = await ok('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(ot3.run.action, 'step_started');
+  console.log('PASS 主人计划自动推进、遇到多方案暂停、重复 tick 不前进、主人选择后继续');
   const auto = await ok('plan_save', { planType: 'autonomous', title: '大肥鱼自主复习策略', goal: '自主诊断薄弱点并迭代出题策略', status: 'active', items: [{ title: '扫描近期错题', detail: '生成薄弱点列表' }, { title: '生成变式练习', detail: '检查三模块覆盖' }] }, jwt);
   const t1 = await ok('plan_tick', { id: auto.id }, jwt); assert.equal(t1.run.action, 'step_started'); assert.equal(t1.plan.version, 1);
   const t2 = await ok('plan_tick', { id: auto.id }, jwt); assert.equal(t2.run.action, 'step_complete_next_started');

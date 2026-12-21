@@ -1,4 +1,4 @@
-﻿window.__ModuleLoader__.load({
+window.__ModuleLoader__.load({
   id: 'dsh-dafeiyu-second-brain',
   factory(require) {
     'use strict'
@@ -57,7 +57,7 @@
     function PlansTab({ plans, runs, items, act, busy }) {
       return h('div', { style: { display: 'grid', gap: 18, gridTemplateColumns: 'minmax(0,1.5fr) minmax(280px,1fr)' } },
         h('div', null,
-          h('div', { style: { fontSize: 12, color: '#c4b5fd', fontWeight: 800, marginBottom: 10 } }, '大肥鱼自主学习计划 · 与网站同一数据源'),
+          h('div', { style: { fontSize: 12, color: '#c4b5fd', fontWeight: 800, marginBottom: 10 } }, '双轨学习计划 · 同源自动推进，分叉等待主人选择'),
           plans.length === 0 ? h('div', { style: { ...css.card, color: '#94a3b8', fontSize: 12 } }, '还没有自主学习计划。请先在网站「脑图与计划」里创建，插件会立即显示。') : plans.map((p) => {
             const its = items.filter((i) => i.plan_id === p.id); const done = its.filter((i) => i.status === 'done').length; const pct = its.length ? Math.round(done / its.length * 100) : 0
             return h('div', { key: p.id, style: { ...css.card, marginBottom: 12, borderColor: 'rgba(167,139,250,.3)' } },
@@ -97,7 +97,7 @@
     function overwriteSafe(over) { return over ? '#7dd3fc' : '#38bdf8' }
     function Body({ snap, reload, error, scanning, scanInfo, uploadDropped }) {
       const [tab, setTab] = useState('memory'); const [busy, setBusy] = useState(''); const [label, setLabel] = useState(''); const [detail, setDetail] = useState(''); const [localError, setLocalError] = useState('')
-      const memories = snap?.memories || []; const plans = (snap?.plans || []).filter((p) => p.plan_type === 'autonomous'); const runs = (snap?.runs || []); const docs = (snap?.corpus || []).filter((d) => d.status === 'active'); const signals = snap?.signals || []
+      const memories = snap?.memories || []; const plans = (snap?.plans || []); const runs = (snap?.runs || []); const docs = (snap?.corpus || []).filter((d) => d.status === 'active'); const signals = snap?.signals || []
       const counts = useMemo(() => ({ short: memories.filter((m) => m.tier === 'short').length, long: memories.filter((m) => m.tier === 'long').length, foundation: memories.filter((m) => m.tier === 'foundation').length }), [memories])
       const act = async (name, payload) => { if (busy) return; setBusy(name); try { await invoke(name, payload); await reload() } catch (e) { console.error('[dafeiyu]', String(e.message || e)) } finally { setBusy('') } }
       const addMemory = async () => { if (!label.trim() || !detail.trim()) return; await act('memory_save', { label: label.trim(), detail: detail.trim(), type: 'preference', tier: 'short' }); setLabel(''); setDetail('') }
@@ -128,7 +128,7 @@
       autoBusy = true
       try {
         const current = await invoke('brain_bootstrap')
-        const active = (current.plans || []).find((p) => p.plan_type === 'autonomous' && p.status === 'active')
+        const waiting = new Set((current.choices || []).filter((c) => c.status === 'pending').map((c) => c.plan_id)); const active = (current.plans || []).find((p) => p.status === 'active' && !waiting.has(p.id))
         if (active) await invoke('plan_tick', { id: active.id })
       } catch { /* 网络断开时下一轮重试；不弹窗打断 DSH 当前任务 */ } finally { autoBusy = false }
     }
