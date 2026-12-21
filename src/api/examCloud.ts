@@ -4,7 +4,7 @@ export interface ExamPoint { id: string; title: string; summary: string; module:
 export interface ExamGrade { questionId: string; score: number|null; maxScore: number; objective: boolean; verdict: string; feedback: string }
 export interface ExamPaper { id: string; title: string; exam_type: string; duration_minutes: number; status: string; blueprint: { type: string; count: number; score: number; objective: boolean }[]; source_docs: { id: string; title: string; kind: string }[]; knowledge_points: ExamPoint[]; questions: ExamQuestion[]; answers: Record<string,string>; analysis: any; total_score: number; earned_score: number; created_at: string; submitted_at?: string }
 export interface ExamDoc { id: string; title: string; kind: string; tags?: string[]; updated_at: string }
-export interface ExamInsight { title: string; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[] }
+export interface ExamInsight { title: string; paperId: string; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[] }
 export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[] }
 async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('exam-core', { body: { action, ...payload } });
@@ -15,3 +15,4 @@ export const examBootstrapCloud = () => invoke<ExamBootstrap>('exam_bootstrap');
 export const examGenerateCloud = (input: { title: string; examType: string; durationMinutes: number; materialIds: string[]; blueprintText: string }) => invoke<ExamPaper>('exam_generate', input);
 export const examSubmitCloud = (id: string, answers: Record<string, string>) => invoke<ExamPaper>('exam_submit', { id, answers });
 export const examFollowupCloud = (paperId: string) => invoke<ExamPaper>('exam_followup', { paperId });
+export const examDrillCloud = (paperId: string, title: string) => invoke<ExamPaper>('exam_drill', { paperId, title });
