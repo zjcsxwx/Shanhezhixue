@@ -21,6 +21,63 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 修复线上预算预留函数变量名冲突
+
+**提交**：`待提交` ｜ **类型**：修复（线上热修已应用，等待代码提交）
+
+#### 问题或背景
+
+线上真实调用 `ai-tutor` 返回 `model_gateway_failed`，预算账本无对应记录。通过回滚事务直接调用 `butler_reserve_budget` 复现 `42702 column reference "daily_cap" is ambiguous`：`RETURNS TABLE` 的输出参数名与 `butler_settings` 列名同名，PL/pgSQL 查询未限定表别名。
+
+#### 变更内容
+
+- 新增 `20261221000100_fix_butler_reserve_budget_ambiguous.sql` 并用 `create or replace function` 修复预留函数，所有 settings / ledger 查询使用表别名限定列；同步修正原始迁移，重放不会复现。
+- 预算网关新增 `UpstreamModelError`；`ai-tutor` 遇到供应商 4xx/5xx 时返回准确的 `upstream_<status>`，与平台内部故障区分。
+- 线上修复后回滚事务验证 `allowed=true`；再次真实调用已写入账本 `feature=课堂 AI 学生`、`status=failed`、`error_code=upstream_402`，确认预算预留、上游请求、失败保守记账、结算链路已打通。模型返回 402 属于硅基流动账户余额或模型额度问题，需要主人在供应商后台处理。
+- `node_register` 响应统一为 `{ok:true,data:{node,token,notice}}`，与其余动作和客户端 `invoke` 约定一致；`butler-core` 已重新部署。
+- 新增 `tools/butler-core/live.e2e.mjs`：仅使用临时 auth 用户验证真实线上闭环，测试后管理员删除并级联清理；不打印、不提交任何密钥。
+- B 站节点桥支持双账号独立本机凭据：`BUTLER_BILI_FAVORITES_CREDENTIALS` 仅用于主账号低频只读收藏同步，`BUTLER_BILI_DISCOVERY_CREDENTIALS` 仅用于采集号每日发现；未设置时回退默认 `~/.bili-ai/credentials.json`。
+- 新增 `tools/bili-node/client.selftest.mjs` 夹具测试：模拟 nav、收藏夹、视频、WBI 搜索、字幕 CDN、412 风控，验证适配层全部 GET、签名参数、字段映射、字幕 CDN 不带 Cookie。
+- 实测发现线上 `daily-report` 用 legacy `service_role` JWT 调用仍返回 401：Supabase 新项目运行时可能注入新版 `sb_secret`，与 GitHub Actions 的 legacy JWT 字符串不等。鉴权改为 `isServiceRequest`：经 Edge 网关校验后，接受与运行时 key 相等、JWT `role=service_role`、或运行时注入的 secret key；真实调用已返回 200 且幂等，anon 仍 401。`daily-report` 已重新部署。
+- 真实扫码联调：插件 `QrAuth` 保存的凭据只有 `SESSDATA + bili_jct`，`buvid3` 属于可选字段；节点凭据校验改为只强制 `SESSDATA`。真实账号收藏读取成功：2 个收藏夹、26 条不重复视频、1 条兴趣信号，4 次只读请求。
+- 真实检索暴露分类污染：原先把搜索关键词拼进标题/简介共同分类，导致「翻译赏析」关键词下所有泛法语视频被误收。现在仅用视频自身标题/简介判定模块，关键词只用于召回与广告噪声检查；新增回归用例。每日整理关键词改为「法译汉 技巧」「汉译法 翻译」「翻译批评与赏析」，并允许通用翻译批评与赏析课程进入赏析模块。
+- `rankCandidates` 改为优先按 `fr_zh → zh_fr → appreciation → foundation` 轮转选满 4 条；真实联调验证同一天资源覆盖四个模块，避免某一方向刷屏。
+- 新增 `tools/bili-node/qr-login.mjs`：复用已安装插件的 `QrAuth` 与原子凭据存储生成桌面二维码 PNG 并轮询，成功后删除 PNG；凭据永不打印。已在真实扫码中验证。
+- 驾驶舱云端模式新增「生成本机节点令牌」：调用 `node_register`，一次性展示 64 位令牌并提供复制，随后刷新节点状态；演示模式的模拟上线按钮仅在本地演示显示。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221000000_create_dafeiyu_second_brain.sql`
+- `supabase/migrations/20261221000100_fix_butler_reserve_budget_ambiguous.sql`（新增）
+- `supabase/functions/_shared/modelGateway.ts`
+- `supabase/functions/ai-tutor/index.ts`（已重新部署）
+- `supabase/functions/butler-core/index.ts`（已重新部署）
+- `supabase/functions/daily-report/index.ts`（再次重新部署）
+- `tools/butler-core/security.selftest.mjs`
+- `tools/butler-core/live.e2e.mjs`（新增）
+- `tools/bili-node/bridge.mjs`、`tools/bili-node/README.md`、`tools/bili-node/client.selftest.mjs`（新增）
+- `tools/bili-node/qr-login.mjs`（新增）、`tools/bili-node/lib/safety.mjs`
+- `supabase/functions/_shared/learningCore.ts`、`tools/butler-core/learning.selftest.mjs`
+- `tools/butler-core/live.bili-e2e.mjs`（新增）
+- `src/api/butlerCloud.ts`、`src/pages/ButlerPage.tsx`
+
+#### 验证方式
+
+- `npm run test:butler` 八组通过；三个函数 esbuild 打包通过。
+- 线上 `butler-core health` HTTP 200；匿名 `daily-report` HTTP 401；匿名 `bootstrap/node_register/node_poll` 均 HTTP 401。
+- 线上 `ai-tutor` 重新部署后返回 `upstream_402`，预算账本可查到失败行；模型成功生成仍需供应商额度恢复后复验。
+- `node tools/butler-core/live.e2e.mjs` 对临时用户全量通过：bootstrap、受控对话与审批、人格、记忆锁定/删除、三模块练习生成与提交、候选降级总结/上架、节点令牌注册/领取/回传、预算账本。临时用户删除后 `temp_users_left=0`，设置行仅保留站点主人 1 行，测试资源与节点均为 0。
+- 线上日报真实调用：legacy `service_role` 返回 HTTP 200 `ok:true, skipped:true`（2026-12-20 已有日报，幂等）；anon 返回 HTTP 401 `service_role_required`。
+- 充值与真实模型：`ai-tutor` 返回真实追问「啊？定语从句不拆开不会噎着吗」，账本 `settled`；临时用户 E2E 每日练习来源 `model`。
+- 真实 B 站联调：`live.bili-e2e.mjs` 用临时用户 + 真实扫码凭据，节点只读检索、线上筛选、真实模型总结与出题全通过，测试用户已删除。真实主人节点随后完成一次整理：4 张真实资源覆盖 `fr_zh / zh_fr / appreciation / foundation`，4 条「资源总结」与 1 条「练习生成」全部 `settled`；早期重复待办 6 条已取消，避免重复扣费。
+- `npm run test:butler` 八组通过；`tsc --noEmit` 0 条错误；`npm run build` 通过。
+
+#### 回滚方式
+
+数据库可重新执行修复前函数定义（不建议，会恢复线上 42702）；代码回滚本条目修改即可，不影响已有表与账本。
+
+---
+
 ### 2026-12-21 大肥鱼 AI 学习第二大脑 · B 站优先本地 MVP 纵切
 
 **提交**：`cbf67bd` ｜ **类型**：新增（本地可运行纵切，尚未部署云端迁移）

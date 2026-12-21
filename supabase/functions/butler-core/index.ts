@@ -171,8 +171,8 @@ async function handleCommand(ownerId: string, textRaw: string, admin: SupabaseCl
   }
   if (/(重新整理|刷新|生成).*(学习包|资源)/.test(text)) {
     if (settings.paused) { reply = '自动任务处于暂停，先恢复再整理。'; return finish(); }
-    const moduleKeyword: Record<string, string> = { fr_zh: '法语笔译 法译汉 长句拆解', zh_fr: '法语笔译 汉译法 时态 搭配', appreciation: '法语翻译赏析 译本对比', foundation: '法语笔译 政经搭配 术语' };
-    const keywords = settings.only_module ? [moduleKeyword[settings.only_module] ?? '法语笔译'] : ['法语笔译 法译汉', '法语笔译 汉译法 时态', '法语翻译赏析 译本对比'];
+    const moduleKeyword: Record<string, string> = { fr_zh: '法译汉 技巧', zh_fr: '汉译法 翻译', appreciation: '翻译批评与赏析', foundation: '法语笔译 政经搭配 术语' };
+    const keywords = settings.only_module ? [moduleKeyword[settings.only_module] ?? '法语笔译'] : ['法译汉 技巧', '汉译法 翻译', '翻译批评与赏析'];
     await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_discover', payload: { onlyModule: settings.only_module ?? null, keywords } });
     await addEvent(admin, ownerId, { kind: 'plan', title: '主人通过对话请求整理学习包', detail: '已排入 B 站只读采集任务；节点离线时队列等待。' });
     reply = '整理任务已经排队，等本机 B 站只读节点上线就会领取。'; changed = true; return finish();
@@ -385,7 +385,7 @@ Deno.serve(async (req: Request) => {
       const token = randomToken(); const tokenHash = await sha256Hex(token);
       const { data: node, error } = await admin.from('butler_local_nodes').insert({ owner_id: ownerId, name: String(body.name ?? '我的 B 站只读节点').slice(0, 80), token_hash: tokenHash, app_version: String(body.appVersion ?? '') }).select('id,name,status,created_at').single();
       if (error) throw new Error(error.message);
-      return json(req, { ok: true, node, token, notice: '节点令牌只显示这一次，请保存在本机环境变量 BUTLER_NODE_TOKEN。' });
+      return json(req, { ok: true, data: { node, token, notice: '节点令牌只显示这一次，请保存在本机环境变量 BUTLER_NODE_TOKEN。' } });
     }
     if (action === 'node_poll' || action === 'node_submit') {
       const node = await nodeFromRequest(req, admin);
@@ -459,8 +459,8 @@ Deno.serve(async (req: Request) => {
     if (action === 'refresh_learning') {
       const settings = await ensureSettings(ownerId, admin);
       if (settings.paused) return json(req, { ok: false, error: 'butler_paused' }, 409);
-      const moduleKeyword: Record<string, string> = { fr_zh: '法语笔译 法译汉 长句拆解', zh_fr: '法语笔译 汉译法 时态 搭配', appreciation: '法语翻译赏析 译本对比', foundation: '法语笔译 政经搭配 术语' };
-      const keywords = settings.only_module ? [moduleKeyword[settings.only_module] ?? '法语笔译'] : ['法语笔译 法译汉', '法语笔译 汉译法 时态', '法语翻译赏析 译本对比'];
+      const moduleKeyword: Record<string, string> = { fr_zh: '法译汉 技巧', zh_fr: '汉译法 翻译', appreciation: '翻译批评与赏析', foundation: '法语笔译 政经搭配 术语' };
+      const keywords = settings.only_module ? [moduleKeyword[settings.only_module] ?? '法语笔译'] : ['法译汉 技巧', '汉译法 翻译', '翻译批评与赏析'];
       const { data: job, error } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_discover', payload: { keywords, onlyModule: settings.only_module ?? null } }).select('id,status,job_type,created_at').single();
       if (error) throw new Error(error.message);
       await addEvent(admin, ownerId, { kind: 'plan', title: '创建每日 B 站只读检索任务', detail: `关键词：${keywords.join(' / ')}；等待本机节点领取。`, runId: job.id });

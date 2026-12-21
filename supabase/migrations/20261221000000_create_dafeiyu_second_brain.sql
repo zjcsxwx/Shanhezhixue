@@ -345,10 +345,12 @@ begin
     return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended(p_owner::text, 0));
-  select daily_cap, monthly_cap into v_daily_cap, v_monthly_cap from public.butler_settings where owner_id = p_owner;
+  -- 限定表别名：RETURNS TABLE 的输出列名 daily_cap/monthly_cap 会成为 PL/pgSQL 变量，
+  -- 未限定列名会触发 42702 ambiguous column reference。
+  select s.daily_cap, s.monthly_cap into v_daily_cap, v_monthly_cap from public.butler_settings s where s.owner_id = p_owner;
   if not found then
     insert into public.butler_settings(owner_id) values (p_owner) on conflict (owner_id) do nothing;
-    select daily_cap, monthly_cap into v_daily_cap, v_monthly_cap from public.butler_settings where owner_id = p_owner;
+    select s.daily_cap, s.monthly_cap into v_daily_cap, v_monthly_cap from public.butler_settings s where s.owner_id = p_owner;
   end if;
   v_day_start := date_trunc('day', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai';
   v_month_start := date_trunc('month', now() at time zone 'Asia/Shanghai') at time zone 'Asia/Shanghai';

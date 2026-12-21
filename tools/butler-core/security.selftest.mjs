@@ -15,14 +15,20 @@ assert.match(sql, /create policy "%s_owner_read"/);
 assert.match(sql, /revoke all on function public\.butler_reserve_budget\([^)]*\) from public, anon, authenticated/);
 assert.match(sql, /grant execute on function public\.butler_reserve_budget\([^)]*\) to service_role/);
 assert.match(sql, /status in \('settled','failed'\)/);
+assert.match(sql, /select s\.daily_cap, s\.monthly_cap into v_daily_cap, v_monthly_cap from public\.butler_settings s/);
+const fixSql = fs.readFileSync(path.join(root, 'supabase/migrations/20261221000100_fix_butler_reserve_budget_ambiguous.sql'), 'utf8');
+assert.match(fixSql, /from public\.butler_settings s where s\.owner_id = p_owner/);
+assert.match(fixSql, /where l\.owner_id = p_owner/);
 
 // 失败/未知上游结果按保守估算计入，不得成为预算外调用。
 assert.match(gateway, /p_output: maxTokens, p_cache_read: 0/);
 assert.match(gateway, /p_status: 'failed', p_error: 'network_or_timeout'/);
 assert.match(gateway, /BUTLER_JSON_MODE/);
+assert.match(gateway, /class UpstreamModelError/);
 
 // 日报只接受 service_role；节点任务领取乐观锁；流水线失败不回滚已回传任务。
-assert.match(report, /bearer\(req\) !== serviceKey/);
+assert.match(report, /!isServiceRequest\(req, serviceKey\)/);
+assert.match(report, /payload\.role === 'service_role'/);
 assert.match(core, /\.eq\('status', 'pending'\)\.select\('id'\)\.maybeSingle\(\)/);
 assert.match(core, /materialize after node submit failed/);
 assert.equal(/from\('butler_budget_ledger'\)\.insert/.test(core), false, '账本只能由预算 RPC 写入');

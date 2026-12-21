@@ -17,7 +17,7 @@
  * 需要 Supabase secrets：SILICONFLOW_API_KEY；若使用匿名访客，还需 BUTLER_OWNER_ID。
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
+import { BudgetExceededError, callMeteredModel, MissingModelConfigError, UpstreamModelError } from '../_shared/modelGateway.ts';
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -203,6 +203,10 @@ Deno.serve(async (req: Request) => {
     if (error instanceof MissingModelConfigError) {
       console.error('[ai-tutor] 缺少 SILICONFLOW_API_KEY');
       return jsonResponse({ questions: [], error: 'missing_api_key' }, 200);
+    }
+    if (error instanceof UpstreamModelError) {
+      console.error(`[ai-tutor] 模型上游失败 HTTP ${error.status}；已由预算账本记录`);
+      return jsonResponse({ questions: [], error: `upstream_${error.status}` }, 200);
     }
     console.error('[ai-tutor] 请求失败', error);
     return jsonResponse({ questions: [], error: 'model_gateway_failed' }, 200);

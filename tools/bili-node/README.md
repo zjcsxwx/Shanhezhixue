@@ -36,3 +36,17 @@ node tools/bili-node/bridge.mjs --loop   # 每 15 秒轮询；按 Ctrl+C 停止
 ```
 
 队列只接受 `bili_favorites_sync` 与 `bili_discover` 两类只读任务；其它类型在本地直接拒绝。桥不会上送 Cookie，只回传公开元数据、派生兴趣证据与请求用量。失败时按云端退避重试，遇风控停手。
+
+双账号分工时，可让主账号与采集号各用独立的本机凭据文件，避免共用同一登录态：
+
+```powershell
+# 可选：两份文件都由本机扫码生成或手工保存在受保护目录，不要提交、不要发进聊天
+$env:BUTLER_BILI_FAVORITES_CREDENTIALS = 'D:\private\bili-owner-readonly.json'
+$env:BUTLER_BILI_DISCOVERY_CREDENTIALS = 'D:\private\bili-collector.json'
+```
+
+`bili_favorites_sync` 读取前者，`bili_discover` 读取后者；都没有配置时沿用默认 `~/.bili-ai/credentials.json`。两个文件都必须保持 `dsh-bili-whale` 兼容的 `sessdata / bili_jct / buvid3` 字段格式，节点代码不打印、不上传、不记录其中的值。
+
+若养鱼设置页因旧插件与当前 DSH 不兼容而暂不可用，可在本机用插件自带的 `QrAuth` 独立扫码：`node tools/bili-node/qr-login.mjs` 会把一次性二维码写到桌面，成功后自动删除图片并把凭据交给插件的原子凭据存储。`buvid3` 为可选字段，扫码通常只提供 `SESSDATA` 与 `bili_jct`，只读 GET 同样可用。
+
+在线验收可运行 `live.bili-e2e.mjs`（需要临时服务端密钥环境变量，结束后删除临时 auth 用户）或让已注册节点运行 `bridge.mjs --loop`。真实主人节点的一次性令牌保存在 `~/.bili-ai/butler-node-token.txt`，只用于本机 `BUTLER_NODE_TOKEN`，不要提交或发到聊天。

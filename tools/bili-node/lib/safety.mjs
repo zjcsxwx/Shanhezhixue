@@ -58,7 +58,9 @@ export function loadBiliCredentials({ homeDir = os.homedir(), file } = {}) {
     bili_jct: clean(data.bili_jct),
     buvid3: clean(data.buvid3),
   };
-  if (credentials.sessdata.length < 20 || !credentials.buvid3) {
+  // dsh-bili-whale 扫码返回通常只有 SESSDATA + bili_jct；buvid3 是可选增强字段。
+  // 只读 GET 不依赖 CSRF 写令牌，缺少 buvid3 不应阻断采集。
+  if (credentials.sessdata.length < 20) {
     throw new Error('BILI_CREDENTIALS_INCOMPLETE');
   }
   return credentials;

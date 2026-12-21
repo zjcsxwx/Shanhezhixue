@@ -66,3 +66,7 @@ export async function deleteMemoryCloud(id: string): Promise<void> {
 export async function submitPracticeCloud(answers: Record<string, { answer: string }>): Promise<{ submitted: boolean; count: number }> {
   return invoke('practice_submit', { answers: Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, a.answer])) });
 }
+
+export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
+  return invoke('node_register', { name, appVersion: 'web-0.1.0' });
+}

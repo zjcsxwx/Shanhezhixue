@@ -34,7 +34,11 @@ async function invoke(edgeUrl, headers, action, payload = {}) {
 export async function executeReadOnlyJob(job, { credentials, clientFactory } = {}) {
   const type = job?.job_type;
   if (!['bili_favorites_sync', 'bili_discover'].includes(type)) throw new Error(`UNSUPPORTED_OR_BLOCKED_JOB:${type}`);
-  const cred = credentials ?? loadBiliCredentials();
+  // 双账号分工：主账号仅低频收藏同步，采集号负责每日发现；路径只从本机环境变量读取。
+  const credentialFile = type === 'bili_favorites_sync'
+    ? process.env.BUTLER_BILI_FAVORITES_CREDENTIALS
+    : process.env.BUTLER_BILI_DISCOVERY_CREDENTIALS;
+  const cred = credentials ?? loadBiliCredentials({ file: credentialFile || undefined });
   const client = (clientFactory ?? ((c) => new BiliReadOnlyClient(c)))(cred);
   const account = await client.nav();
   if (type === 'bili_favorites_sync') {

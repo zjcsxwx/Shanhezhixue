@@ -29,6 +29,38 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+/**
+ * Supabase 新旧 API key 并存时，运行时注入的 SUPABASE_SERVICE_ROLE_KEY 可能是新版 sb_secret，
+ * 而 GitHub Actions 使用的仍是 legacy service_role JWT。二者都代表服务端角色，且 Edge 网关已校验 JWT。
+ * 这里只接受：与运行时 service key 完全相等、合法 JWT 的 role=service_role、或运行时注入的 secret key。
+ */
+function isServiceRequest(req: Request, serviceKey: string): boolean {
+  const token = bearer(req);
+  if (!token) return false;
+  if (token === serviceKey) return true;
+  const parts = token.split('.');
+  if (parts.length === 3) {
+    try {
+      const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))) as { role?: string };
+      if (payload.role === 'service_role') return true;
+    } catch { /* 继续检查不透明 secret key */ }
+  }
+  for (const name of ['SUPABASE_SECRET_KEY', 'SUPABASE_SECRET_KEYS']) {
+    const raw = Deno.env.get(name) ?? '';
+    if (!raw) continue;
+    if (token === raw) return true;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        const value = typeof item === 'string' ? item : (item as Record<string, unknown>)?.api_key ?? (item as Record<string, unknown>)?.secret ?? (item as Record<string, unknown>)?.value;
+        if (typeof value === 'string' && token === value) return true;
+      }
+    } catch { /* 环境值不是 JSON 时忽略 */ }
+  }
+  return false;
+}
+
 /** 以北京时间取「昨天」的 YYYY-MM-DD */
 function yesterdayInShanghai(): string {
   const now = new Date();
@@ -88,7 +120,7 @@ Deno.serve(async (req: Request) => {
   if (!supabaseUrl || !serviceKey) {
     return jsonResponse({ error: 'missing_supabase_env' }, 500);
   }
-  if (bearer(req) !== serviceKey) {
+  if (!isServiceRequest(req, serviceKey)) {
     return jsonResponse({ error: 'service_role_required' }, 401);
   }
   const ownerId = (Deno.env.get('BUTLER_OWNER_ID') ?? '').trim();

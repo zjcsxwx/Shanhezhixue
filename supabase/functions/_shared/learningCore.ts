@@ -30,12 +30,13 @@ const RULES: Array<{ module: LearnModule; re: RegExp; weight: number }> = [
   { module: 'foundation', re: /法语搭配|动宾搭配|术语翻译|翻译词汇|政经法语|外刊精读|法语语法|法语表达|笔译基础/, weight: 6 },
 ];
 
-const DOMAIN_RE = /法语|法译汉|汉译法|法翻汉|汉翻法|法汉|汉法|笔译|翻译赏析|译本对比|翻译理论|CATTI|MTI|外刊精读|政经法语/;
+const DOMAIN_RE = /法语|法译汉|汉译法|法翻汉|汉翻法|法汉|汉法|笔译|翻译赏析|翻译批评|翻译鉴赏|翻译评析|翻译理论|翻译策略|译本对比|CATTI|MTI|外刊精读|政经法语/;
 const NOISE_RE = /带货|广告|优惠券|引流|抽奖|标题党|日赚|兼职副业/;
 
 export function classifyCandidate(c: BiliCandidate): NormalizedCandidate | null {
-  const text = `${c.title ?? ''} ${c.description ?? ''} ${c.keyword ?? ''}`;
-  if (!c.bvid || !c.title || NOISE_RE.test(text) || !DOMAIN_RE.test(text)) return null;
+  // 只用视频自身标题/简介判断模块。搜索关键词是召回条件，若参与分类会让该关键词下的每条结果都被判成同一模块。
+  const text = `${c.title ?? ''} ${c.description ?? ''}`;
+  if (!c.bvid || !c.title || NOISE_RE.test(`${text} ${c.keyword ?? ''}`) || !DOMAIN_RE.test(text)) return null;
   let best: { module: LearnModule; score: number; matched: string[] } | null = null;
   for (const rule of RULES) {
     const hits = text.match(new RegExp(rule.re.source, 'g')) ?? [];
@@ -47,7 +48,7 @@ export function classifyCandidate(c: BiliCandidate): NormalizedCandidate | null 
   if (!best) return null;
   const minutes = Number(c.durationMinutes ?? 0) || 0;
   let relevance = 50 + best.score;
-  if (/法语|法汉|汉法|法译汉|汉译法|笔译|翻译赏析/.test(c.title ?? '')) relevance += 10;
+  if (/法语|法汉|汉法|法译汉|汉译法|笔译|翻译赏析|翻译批评|翻译鉴赏|翻译评析/.test(c.title ?? '')) relevance += 10;
   if (minutes >= 5 && minutes <= 25) relevance += 8;
   else if (minutes > 45) relevance -= 12;
   if ((c.favorites ?? 0) > 100 || (c.play ?? 0) > 10000) relevance += 3;
@@ -56,13 +57,31 @@ export function classifyCandidate(c: BiliCandidate): NormalizedCandidate | null 
 
 export function rankCandidates(candidates: BiliCandidate[], { onlyModule = null, limit = 4 }: { onlyModule?: LearnModule | null; limit?: number } = {}): NormalizedCandidate[] {
   const seen = new Set<string>();
-  return candidates
+  const sorted = candidates
     .map(classifyCandidate)
     .filter((x): x is NormalizedCandidate => Boolean(x))
     .filter((x) => (onlyModule ? x.module === onlyModule : true))
     .filter((x) => (seen.has(x.bvid) ? false : (seen.add(x.bvid), true)))
-    .sort((a, b) => b.relevance - a.relevance)
-    .slice(0, Math.max(1, Math.min(8, limit)));
+    .sort((a, b) => b.relevance - a.relevance);
+  const max = Math.max(1, Math.min(8, limit));
+  if (onlyModule) return sorted.slice(0, max);
+  // 组包按三模块优先轮转，避免某个关键词召回很多时挤占翻译赏析等稀缺模块。
+  const buckets = new Map<LearnModule, NormalizedCandidate[]>();
+  for (const item of sorted) {
+    if (!buckets.has(item.module)) buckets.set(item.module, []);
+    buckets.get(item.module)!.push(item);
+  }
+  const picked: NormalizedCandidate[] = [];
+  const order: LearnModule[] = ['fr_zh', 'zh_fr', 'appreciation', 'foundation'];
+  while (picked.length < max) {
+    let added = false;
+    for (const module of order) {
+      const next = buckets.get(module)?.shift();
+      if (next) { picked.push(next); added = true; if (picked.length >= max) break; }
+    }
+    if (!added) break;
+  }
+  return picked;
 }
 
 export function fallbackSummary(c: NormalizedCandidate, goal: string): { summary: string; takeaways: string[]; reason: string; evidence: 'metadata' } {

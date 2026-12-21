@@ -58,6 +58,15 @@ export class MissingModelConfigError extends Error {
   }
 }
 
+export class UpstreamModelError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`MODEL_UPSTREAM_${status}`);
+    this.name = 'UpstreamModelError';
+    this.status = status;
+  }
+}
+
 export function stripThink(content: string): string {
   return String(content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
@@ -160,7 +169,7 @@ export async function callMeteredModel(
       p_cost: estimateCost(estimatedInput, 0), p_status: 'failed', p_error: `upstream_${response.status}`,
     });
     console.error(`[modelGateway] ${input.feature} upstream ${response.status}: ${errorText.slice(0, 240)}`);
-    throw new Error(`MODEL_UPSTREAM_${response.status}`);
+    throw new UpstreamModelError(response.status);
   }
 
   let data: any;

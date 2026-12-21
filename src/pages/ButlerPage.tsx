@@ -7,7 +7,7 @@ import {
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
+import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
   addEvent, formatClock, formatTokens, generateDailyBundle, handleButlerCommand, newId,
   resolveApproval, submitPractice, updateMemory,
@@ -91,6 +91,8 @@ export default function ButlerPage() {
   const [state, setState] = useState<ButlerState>(loadState);
   const [cloudMode, setCloudMode] = useState(false);
   const [cloudError, setCloudError] = useState('');
+  const [issuedNodeToken, setIssuedNodeToken] = useState('');
+  const [nodeRegisterBusy, setNodeRegisterBusy] = useState(false);
   const [tab, setTab] = useState<ButlerTab>('overview');
   const [moduleFilter, setModuleFilter] = useState<LearningModule | 'all'>('all');
   const [selectedResource, setSelectedResource] = useState<ButlerResource | null>(null);
@@ -353,6 +355,20 @@ export default function ButlerPage() {
     URL.revokeObjectURL(url);
   };
 
+  const registerLocalNode = async () => {
+    if (!cloudMode || nodeRegisterBusy) return;
+    setNodeRegisterBusy(true);
+    try {
+      const result = await nodeRegisterCloud('我的 B 站只读采集节点');
+      setIssuedNodeToken(result.token);
+      await reloadCloud();
+    } catch (error) {
+      setCloudError(error instanceof Error ? error.message : 'node_register_failed');
+    } finally {
+      setNodeRegisterBusy(false);
+    }
+  };
+
   const resetDemo = () => {
     if (!window.confirm('恢复为大肥鱼演示数据？当前本地记忆、预算与练习记录会被重置。')) return;
     const fresh = createInitialButlerState();
@@ -447,7 +463,7 @@ export default function ButlerPage() {
                 <StatCard label="今日学习包" value={`${state.resources.length} 条`} hint={`已学完 ${completed} 条 · 覆盖三模块`} icon={BookOpen} />
                 <StatCard label="今日 Token" value={formatTokens(state.budget.dailyUsed)} hint={`预算 ${formatTokens(state.budget.dailyCap)} · 已用 ${dailyPct}%`} icon={Gauge} tone="text-amber-600" />
                 <StatCard label="长期记忆" value={`${state.memories.length} 条`} hint={`偏好与学习记忆均可编辑、遗忘`} icon={Brain} tone="text-violet-600" />
-                <StatCard label="B 站只读节点" value={state.nodeOnline ? '在线' : '待连接'} hint={state.nodeOnline ? '演示在线状态 · 只读白名单' : 'Cookie 留在本机，云端不保存'} icon={Link2} tone={state.nodeOnline ? 'text-emerald-600' : 'text-textLight'} />
+                <StatCard label="B 站只读节点" value={state.nodeOnline ? '在线' : '待连接'} hint={state.nodeOnline ? '最近心跳正常 · 只读白名单' : 'Cookie 留在本机，云端不保存'} icon={Link2} tone={state.nodeOnline ? 'text-emerald-600' : 'text-textLight'} />
               </section>
 
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
@@ -649,9 +665,10 @@ export default function ButlerPage() {
               <section className="bg-white rounded-2xl border border-borderSoft shadow-soft overflow-hidden">
                 <div className="p-5 md:p-6 bg-gradient-to-r from-softBlue/80 via-white to-white border-b border-borderSoft">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3"><div className="w-12 h-12 rounded-2xl bg-white border border-borderSoft flex items-center justify-center shadow-sm"><Video className="w-5 h-5 text-accent" /></div><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-lg">B 站本地只读采集节点</h3><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${state.nodeOnline ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>{state.nodeOnline ? '演示在线' : '待连接'}</span></div><p className="text-xs text-textLight mt-1">参考 dsh-bili-whale 1.1.0 的凭据、限速、退避与内容解析层，封装为 headless 只读节点。</p></div></div>
-                    <button onClick={() => mutate((d) => { d.nodeOnline = !d.nodeOnline; addEvent(d, { kind: 'system', title: d.nodeOnline ? '本地演示：模拟 B 站节点上线' : '本地演示：模拟 B 站节点离线', detail: d.nodeOnline ? '演示心跳已恢复；没有发送真实 B 站请求，也没有读取真实凭据。' : '演示心跳停止；云端任务将排队等待补采。', status: d.nodeOnline ? 'ok' : 'warn' }); })} className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-colors ${state.nodeOnline ? 'bg-white border-borderSoft text-textLight hover:text-rose-600' : 'bg-deepBlue border-deepBlue text-white hover:bg-accent'}`}>{state.nodeOnline ? '模拟节点离线' : '模拟节点上线（演示）'}</button>
+                    <div className="flex items-start gap-3"><div className="w-12 h-12 rounded-2xl bg-white border border-borderSoft flex items-center justify-center shadow-sm"><Video className="w-5 h-5 text-accent" /></div><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-lg">B 站本地只读采集节点</h3><span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${state.nodeOnline ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>{state.nodeOnline ? (cloudMode ? '云端心跳在线' : '演示在线') : '待连接'}</span></div><p className="text-xs text-textLight mt-1">参考 dsh-bili-whale 的凭据、限速、退避与内容解析层，封装为 headless 只读节点。</p></div></div>
+                    {cloudMode ? <button onClick={() => void registerLocalNode()} disabled={nodeRegisterBusy} className="px-4 py-2.5 rounded-xl text-xs font-bold border bg-deepBlue border-deepBlue text-white hover:bg-accent disabled:opacity-50">{nodeRegisterBusy ? '正在生成…' : '生成本机节点令牌'}</button> : <button onClick={() => mutate((d) => { d.nodeOnline = !d.nodeOnline; addEvent(d, { kind: 'system', title: d.nodeOnline ? '本地演示：模拟 B 站节点上线' : '本地演示：模拟 B 站节点离线', detail: d.nodeOnline ? '演示心跳已恢复；没有发送真实 B 站请求，也没有读取真实凭据。' : '演示心跳停止；云端任务将排队等待补采。', status: d.nodeOnline ? 'ok' : 'warn' }); })} className={`px-4 py-2.5 rounded-xl text-xs font-bold border transition-colors ${state.nodeOnline ? 'bg-white border-borderSoft text-textLight hover:text-rose-600' : 'bg-deepBlue border-deepBlue text-white hover:bg-accent'}`}>{state.nodeOnline ? '模拟节点离线' : '模拟节点上线（演示）'}</button>}
                   </div>
+                  {cloudMode && issuedNodeToken && <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4"><div className="text-xs font-extrabold text-amber-900 mb-1.5">节点令牌只显示这一次，请立即保存到本机安全位置</div><div className="flex gap-2"><code className="flex-1 min-w-0 break-all rounded-xl bg-white border border-amber-200 px-3 py-2.5 text-[11px] text-amber-950 select-all">{issuedNodeToken}</code><button onClick={() => { void navigator.clipboard?.writeText(issuedNodeToken); }} className="shrink-0 text-xs font-bold bg-white border border-amber-300 text-amber-900 px-3 rounded-xl">复制</button></div><p className="text-[11px] text-amber-900/80 mt-2 leading-relaxed">仅保存在本机环境变量 <code>BUTLER_NODE_TOKEN</code>。不要发给他人、不要提交到仓库。保存后可点右上角关闭本页，令牌不会再次完整显示。</p></div>}
                 </div>
                 <div className="grid md:grid-cols-2 gap-0 md:divide-x divide-borderSoft">
                   <div className="p-5 md:p-6 space-y-3"><h4 className="text-sm font-extrabold">本机节点负责</h4>{[['凭据只在本机', '~/.bili-ai/credentials.json，Windows ACL 仅当前用户可访问'], ['主人收藏夹只读同步', '低频获取收藏夹列表、BV、标题、作者、标签，用于生成可解释画像'], ['采集号每日检索', '把画像标签转成喜欢与不喜欢关键词，找候选、字幕与元数据'], ['全局保护', '请求间隔、日预算、风控退避、失败熔断；只读命令白名单']].map(([t, d]) => <div key={t} className="flex gap-2.5"><CheckCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" /><div><div className="text-xs font-bold">{t}</div><div className="text-[11px] text-textLight mt-0.5 leading-relaxed">{d}</div></div></div>)}</div>
