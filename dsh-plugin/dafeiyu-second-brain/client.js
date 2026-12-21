@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' } },
           h('div', null, h('div', { style: { fontSize: 13, fontWeight: 850, color: '#fcd34d' } }, `我的写作语料库 · 本机离线 ${records.length} 份`), h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 4 } }, info || '本机旧插件保持离线独立。这里由你勾选后手动导入到云端；已导入且未变化的记录会跳过，离线修改过的会更新云端副本。')),
           h('div', { style: { display: 'flex', gap: 6 } }, h('button', { onClick: onSelectAll, style: { ...css.btn, background: 'rgba(251,191,36,.13)', color: '#fcd34d', border: '1px solid rgba(251,191,36,.22)' } }, selected.size === records.length && records.length ? '清空选择' : '全选'), h('button', { disabled: uploading || !selected.size, onClick: onImport, style: { ...css.btn, background: '#fbbf24', color: '#451a03', opacity: uploading || !selected.size ? .45 : 1 } }, uploading ? '同步中…' : `导入所选 ${selected.size} 份`))),
-        records.length ? h('div', { style: { display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', marginTop: 12, maxHeight: 190, overflow: 'auto' } }, records.map((r) => h('label', { key: r.id, style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 11, background: selected.has(r.id) ? 'rgba(251,191,36,.12)' : 'rgba(2,6,23,.35)', border: '1px solid rgba(148,163,184,.13)', cursor: 'pointer' } }, h('input', { type: 'checkbox', checked: selected.has(r.id), onChange: () => onToggle(r.id), style: { marginTop: 2 } }), h('span', { style: { minWidth: 0 } }, h('span', { style: { display: 'block', fontSize: 12, fontWeight: 750, color: '#fef3c7', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title), h('span', { style: { display: 'block', fontSize: 10, color: '#94a3b8', marginTop: 2 } }, `${r.type || '未分类'} · ${String(r.content || '').length} 字 · ${fmtTime(r.updatedAt)}`))))) : h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 10 } }, '尚未检测到旧写作语料库记录。可先在左侧「我的写作语料库」中离线编辑，再回来手动导入。'),
+        records.length ? h('div', { style: { display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', marginTop: 12, maxHeight: 190, overflow: 'auto' } }, records.map((r) => h('label', { key: r.id, style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 11, background: selected.has(r.id) ? 'rgba(251,191,36,.12)' : 'rgba(2,6,23,.35)', border: '1px solid rgba(148,163,184,.13)', cursor: 'pointer' } }, h('input', { type: 'checkbox', checked: selected.has(r.id), onChange: () => onToggle(r.id), style: { marginTop: 2 } }), h('span', { style: { minWidth: 0 } }, h('span', { style: { display: 'block', fontSize: 12, fontWeight: 750, color: '#fef3c7', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title), h('span', { style: { display: 'block', fontSize: 10, color: '#94a3b8', marginTop: 2 } }, `${r.type || '未分类'} · ${String(r.content || '').trim() ? `${String(r.content).length} 字` : r.source ? '导入时读取本地原文' : '正文为空'} · ${fmtTime(r.updatedAt)}`))))) : h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 10 } }, '尚未检测到旧写作语料库记录。可先在左侧「我的写作语料库」中离线编辑，再回来手动导入。'),
       )
     }
     function DropUploader({ onFiles, uploading, info }) {
@@ -159,6 +159,14 @@ window.__ModuleLoader__.load({
     const WRITING_KEY = 'dsh.writing-corpus.66fe49a8-060f-4f93-8bd1-d6c6320f476c.v1'
     function readWritingRecords() { try { const raw = localStorage.getItem(WRITING_KEY); if (!raw) return []; const data = JSON.parse(raw); const list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : []); return list.filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.content === 'string') } catch { return [] } }
     function writingKind(r) { return r.type === '写作规范' ? 'method' : r.type === '公开文献' ? 'excerpt' : r.type === '参考范文' ? 'excerpt' : r.type === '本人样本' ? 'note' : 'note' }
+    async function hydrateWritingContent(rec, ctx) {
+      const own = String(rec.content || '').trim(); if (own) return own
+      const source = String(rec.source || '').trim(); if (!source) return ''
+      const wf = ctx && ctx.remote && ctx.remote.workspaceFiles; if (!wf || typeof wf.readBytes !== 'function') throw new Error('当前 DSH 无法读取本地原文')
+      let sessions; try { sessions = ctx.sessions.list.getSnapshot() } catch { sessions = null } const ids = sessions && Array.isArray(sessions.ids) ? sessions.ids.slice(0, 12) : []
+      for (const id of ids) { const abort = new AbortController(); const timer = setTimeout(() => abort.abort(), 8000); try { const result = await wf.readBytes(id, source, {}, abort.signal); if (result && result.ok && result.value && result.value.data) { const raw = result.value.data instanceof Uint8Array ? result.value.data : new Uint8Array(result.value.data); const text = new TextDecoder('utf-8').decode(raw).trim(); if (text) return text.slice(0, 80000) } } catch {} finally { clearTimeout(timer) } }
+      throw new Error(`离线正文为空，且无法从来源读取原文：${source}`)
+    }
     async function extractDocx(file) {
       const buf = await file.arrayBuffer(); const view = new DataView(buf); const dec = new TextDecoder('utf-8'); let off = 0
       while (off + 30 <= buf.byteLength) {
@@ -229,9 +237,10 @@ window.__ModuleLoader__.load({
           for (const rec of writingRecords.filter((r) => writingSelected.has(r.id))) {
             try {
               const sourceKey = 'local-writing-corpus://' + rec.id; const existing = cloud.find((d) => d.source_name === sourceKey); const stamp = String(rec.updatedAt || '')
-              if (existing && existing.metadata && existing.metadata.updatedAt === stamp) { skipped++; continue }
+              if (existing && existing.metadata && existing.metadata.updatedAt === stamp && String(existing.content || '').trim() && existing.content !== '（离线记录正文为空）') { skipped++; continue }
               const tags = ['我的写作语料库', rec.type || '未分类', rec.usage || '不引用', ...(Array.isArray(rec.genres) ? rec.genres : []), ...(Array.isArray(rec.tags) ? rec.tags : [])].filter(Boolean).slice(0, 16)
-              await invoke('corpus_save', { id: existing ? existing.id : undefined, title: String(rec.title || '未命名').slice(0, 150), kind: writingKind(rec), tags, content: String(rec.content || '').trim().slice(0, 80000) || '（离线记录正文为空）', source_name: sourceKey, metadata: { origin: 'dsh-writing-corpus', localId: rec.id, type: rec.type || '', usage: rec.usage || '', source: rec.source || '', genres: rec.genres || [], tags: rec.tags || [], substance: rec.substance || '', notes: rec.notes || '', updatedAt: stamp } })
+              const bodyText = await hydrateWritingContent(rec, ctx)
+              await invoke('corpus_save', { id: existing ? existing.id : undefined, title: String(rec.title || '未命名').slice(0, 150), kind: writingKind(rec), tags, content: bodyText, source_name: sourceKey, metadata: { origin: 'dsh-writing-corpus', localId: rec.id, type: rec.type || '', usage: rec.usage || '', source: rec.source || '', genres: rec.genres || [], tags: rec.tags || [], substance: rec.substance || '', notes: rec.notes || '', updatedAt: stamp } })
               if (existing) updated++; else added++
             } catch (e) { failed.push(`${rec.title}：${String(e.message || e)}`) }
           }

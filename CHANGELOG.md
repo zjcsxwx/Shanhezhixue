@@ -21,6 +21,39 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 修复离线写作语料导入正文为空并从本地原文回填
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题或背景
+
+旧写作语料库的种子记录 `content` 为空，正文实际在 `source` 指向的 `~/.agents/corpus` 原文文件。原导入只取 `record.content`，导致云端出现「（离线记录正文为空）」占位，并因 updatedAt 相同在再次导入时被跳过。真实主人已有 14 条占位记录。
+
+#### 变更内容
+
+- 插件新增 `hydrateWritingContent`：`content` 为空且存在 `source` 时，经 DSH `remote.workspaceFiles.readBytes` 读取 UTF-8 原文，最多 80000 字；失败明确报错，不再写占位文字。列表对空正文显示「导入时读取本地原文」。
+- 前端跳过条件改为：云端必须已有有效非占位正文，且本地 updatedAt 相同；因此占位旧行再次手动导入会自动更新。
+- 新增 `tools/corpus-import/repair-local-writing-corpus.mjs`：只匹配旧写作语料库来源且正文为占位符的行，从 `metadata.source` 读取本机 TXT/Markdown 原文并 PATCH 正文，保留标题标签与本地时间戳，记录 hydratedAt。
+- 已用该工具修复真实主人全部 14 条占位记录，来源缺失/不可读为 0。
+- 插件重新安装并通过语法检查；需完整重启 DSH 后使用最新导入逻辑。
+
+#### 涉及文件
+
+- `dsh-plugin/dafeiyu-second-brain/client.js`、`README.md`
+- `tools/corpus-import/repair-local-writing-corpus.mjs`（新增）
+
+#### 验证方式
+
+- 修复输出：14 条全部 REPAIRED，skipped=0。
+- 云端只读统计：本机写作语料来源 active 记录 15 条，占位正文 0，空正文 0，最短正文 975 字，总正文 118073 字。
+- `node --check` 通过，安装脚本成功。新导入时的 DSH 绝对路径读取需重启后真机再核验；既有占位行已由本机 Node 直接读取原文修复，无需依赖该路径。
+
+#### 回滚方式
+
+恢复上一版插件并重装；修复脚本只更新占位正文，可保留修复结果，回滚代码不影响已恢复的正文。
+
+---
+
 ### 2026-12-21 写作语料库按需手动合并到大肥鱼云端
 
 **提交**：`02be503` ｜ **类型**：新增
