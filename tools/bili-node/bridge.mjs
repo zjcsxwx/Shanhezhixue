@@ -5,6 +5,7 @@
  * B站 Cookie 永远从本机 ~/.bili-ai/credentials.json 读取，不进入队列或云端。
  */
 import { BiliReadOnlyClient, deriveInterestSignals } from './lib/bili-readonly.mjs';
+import { BiliAutonomousClient } from './lib/bili-autonomous.mjs';
 import { credentialSummary, loadBiliCredentials, redactSecrets } from './lib/safety.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -74,6 +75,14 @@ export async function executeReadOnlyJob(job, { credentials, clientFactory } = {
   };
 }
 
+export async function executeSocialJob(job, { credentials, clientFactory } = {}) {
+  if (job?.job_type !== 'bili_social_action') throw new Error('UNSUPPORTED_SOCIAL_JOB'); const p = job.payload ?? {}; if (!['favorite_add', 'comment_post', 'dm_send'].includes(p.action)) throw new Error('UNSUPPORTED_SOCIAL_ACTION'); if (!/^BV[0-9A-Za-z]{10}$/.test(String(p.bvid ?? ''))) throw new Error('INVALID_BVID');
+  const cred = credentials ?? loadBiliCredentials({}); const reader = new BiliReadOnlyClient(cred); const info = await reader.videoInfo({ bvid: p.bvid }); const writer = new BiliAutonomousClient(cred);
+  if (p.action === 'favorite_add') { if (!String(p.favoriteMediaId ?? '').trim()) throw new Error('MISSING_FAVORITE_FOLDER'); await writer.addFavorite({ aid: info.aid, mediaId: p.favoriteMediaId }); return { action: p.action, bvid: p.bvid, externalId: `favorite:${info.aid}`, writesEnabled: true, cookieUploaded: false }; }
+  if (p.action === 'comment_post') { const r = await writer.postComment({ aid: info.aid, message: p.content }); return { action: p.action, bvid: p.bvid, rpid: r.rpid ?? null, writesEnabled: true, cookieUploaded: false }; }
+  const r = await writer.sendMessage({ receiverId: p.mid, content: p.content }); return { action: p.action, bvid: p.bvid, msg_key: r.msg_key ?? null, writesEnabled: true, cookieUploaded: false };
+}
+
 export async function pollOnce({ edgeUrl, token, anonKey, clientFactory, credentials } = {}) {
   if (!edgeUrl) throw new Error('MISSING_BUTLER_EDGE_URL');
   const headers = buildHeaders(token, anonKey);
@@ -81,7 +90,7 @@ export async function pollOnce({ edgeUrl, token, anonKey, clientFactory, credent
   const job = polled.job;
   if (!job) return { ok: true, idle: true };
   try {
-    const result = await executeReadOnlyJob(job, { clientFactory, credentials });
+ const result = job.job_type === 'bili_social_action' ? await executeSocialJob(job, { credentials, clientFactory }) : await executeReadOnlyJob(job, { clientFactory, credentials });
     await invoke(edgeUrl, headers, 'node_submit', { jobId: job.id, ok: true, result, appVersion: APP_VERSION });
     return { ok: true, idle: false, jobId: job.id, jobType: job.job_type, summary: redactSecrets({ candidates: result.candidates?.length, favorites: result.favorites?.length, signals: result.derivedProfile?.length }) };
   } catch (error) {

@@ -509,7 +509,8 @@ if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
       if (!job) return json(req, { ok: false, error: 'job_not_claimed_by_node' }, 404);
       if (body.ok === true) {
         const result = body.result ?? {};
-        await admin.from('butler_connector_jobs').update({ status: 'completed', result, completed_at: new Date().toISOString(), error_message: null }).eq('id', job.id);
+ await admin.from('butler_connector_jobs').update({ status: 'completed', result, completed_at: new Date().toISOString(), error_message: null }).eq('id', job.id);
+ if (job.job_type === 'bili_social_action') { const auditId = String(job.payload?.auditId ?? ''); if (auditId) await admin.from('butler_social_actions').update({ status: 'sent', external_id: String(result.rpid ?? result.msg_key ?? result.externalId ?? 'ok').slice(0, 120), sent_at: new Date().toISOString(), error: null }).eq('id', auditId).eq('owner_id', node.owner_id); await addEvent(admin, node.owner_id, { kind: 'collect', title: `B站自主动作完成：${String(job.payload?.action ?? '')}`, detail: `审计 ${auditId} · 视频 ${String(job.payload?.bvid ?? '')}。`, runId: job.id }); return json(req, { ok: true }); }
         if (job.job_type === 'bili_favorites_sync' || job.job_type === 'bili_discover') {
           const items = Array.isArray(result.favorites) ? result.favorites : Array.isArray(result.candidates) ? result.candidates : [];
           await admin.from('butler_bili_snapshots').insert({ owner_id: node.owner_id, node_id: node.id, snapshot_type: job.job_type === 'bili_favorites_sync' ? 'favorites' : 'candidates', item_count: items.length, payload: { items: items.slice(0, 100), safety: result.safety ?? {} }, derived_profile: result.derivedProfile ?? {} });
@@ -528,7 +529,8 @@ if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
         }
       } else {
         const attempt = Number(job.attempts);
-        const canRetry = attempt < Number(job.max_attempts);
+ const social = job.job_type === 'bili_social_action'; if (social && job.payload?.auditId) await admin.from('butler_social_actions').update({ status: 'failed', error: String(body.error ?? 'node_failed').slice(0, 300) }).eq('id', String(job.payload.auditId)).eq('owner_id', node.owner_id);
+ const canRetry = !social && attempt < Number(job.max_attempts);
         await admin.from('butler_connector_jobs').update({ status: canRetry ? 'pending' : 'failed', available_at: new Date(Date.now() + Math.min(30 * 60000, 60000 * 2 ** Math.min(attempt, 4))).toISOString(), error_message: String(body.error ?? 'node_failed').slice(0, 300) }).eq('id', job.id);
         await addEvent(admin, node.owner_id, { kind: 'collect', title: `B 站节点采集失败：${job.job_type}`, detail: `任务 ${job.id}；${canRetry ? '已安排退避重试' : '达到最大重试次数'}。`, status: 'warn', runId: job.id });
       }
@@ -578,6 +580,22 @@ if (action === 'resource_request_publish') {
   if (res.format === 'video' && res.verification_status !== 'verified') return json(req, { ok: false, error: 'video_not_fulltext_verified' }, 409); if (res.is_public) return json(req, { ok: true, data: { alreadyPublic: true, resourceId } });
   const { data: existing } = await admin.from('butler_pending_approvals').select('id,kind,status,payload').eq('owner_id', ownerId).eq('kind', 'publish').eq('status', 'pending').contains('payload', { resourceId }).maybeSingle(); if (existing) return json(req, { ok: true, data: existing });
   const { data: approval, error } = await admin.from('butler_pending_approvals').insert({ owner_id: ownerId, kind: 'publish', title: `公开学习资源卡：${res.title.slice(0, 80)}`, description: `将该已核验正文的视频摘要卡公开到知识大厅。只公开摘要、要点与来源链接，不公开字幕全文、私有笔记或画像。`, payload: { resourceId, title: res.title, transcriptChars: res.transcript_chars, coverage: res.transcript_coverage }, status: 'pending', expires_at: new Date(Date.now() + 24 * 3600_000).toISOString() }).select('id,kind,title,description,payload,status,created_at,expires_at').single(); if (error) throw new Error(error.message); return json(req, { ok: true, data: approval });
+}
+if (action === 'bili_action_request') {
+  const kind = String(body.socialAction ?? body.kind ?? ''); if (!['favorite_add', 'comment_post', 'dm_send'].includes(kind)) return json(req, { ok: false, error: 'invalid_social_action' }, 400);
+  const { data: rules } = await admin.from('butler_bili_automation_rules').select('*').eq('owner_id', ownerId).maybeSingle(); if (!rules || rules.paused) return json(req, { ok: false, error: 'automation_paused' }, 409);
+  const flag = kind === 'favorite_add' ? 'favorite_enabled' : kind === 'comment_post' ? 'comment_enabled' : 'dm_enabled'; if (!rules[flag]) return json(req, { ok: false, error: 'action_disabled' }, 403);
+  const resourceId = String(body.resourceId ?? ''); const { data: res } = await admin.from('butler_resources').select('id,title,bvid,format,verification_status,summary,takeaways').eq('id', resourceId).eq('owner_id', ownerId).maybeSingle(); if (!res || res.format !== 'video' || res.verification_status !== 'verified' || !res.bvid) return json(req, { ok: false, error: 'only_verified_video_allowed' }, 409);
+  const mid = kind === 'dm_send' ? String(body.receiverId ?? '') : ''; if (kind === 'dm_send' && !(rules.dm_allowlist ?? []).map(String).includes(mid)) return json(req, { ok: false, error: 'dm_recipient_not_allowlisted' }, 403); if (kind === 'favorite_add' && !String(rules.favorite_media_id ?? '').trim()) return json(req, { ok: false, error: 'favorite_folder_not_configured' }, 409);
+  let content = ''; if (kind === 'comment_post') { const pts = (Array.isArray(res.takeaways) ? res.takeaways : []).slice(0, 2).map((x: any) => String(x).slice(0, 60)); content = [`看完并核对了《${String(res.title).slice(0, 60)}》的完整字幕，整理两条要点：`, ...pts.map((x: string, i: number) => `${i + 1}. ${x}`), '结合自己的译文对照使用更有效。'].join('\n').slice(0, 600); } else if (kind === 'dm_send') content = `今日已核验学习资料《${String(res.title).slice(0, 60)}》：${String(res.summary ?? '').slice(0, 260)} 来源：https://www.bilibili.com/video/${res.bvid}`.slice(0, 500);
+  const rawKey = `${kind}:${res.bvid}:${mid}:${content}`; const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawKey)); const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join(''); const idempotency = `${kind}:${res.bvid}:${mid || 'self'}:${hash.slice(0, 16)}`;
+  const { data: dup } = await admin.from('butler_social_actions').select('id,status').eq('owner_id', ownerId).eq('action_type', kind).eq('idempotency_key', idempotency).maybeSingle(); if (dup) return json(req, { ok: true, data: { deduplicated: true, action: dup } });
+  const now = new Date(); const recent = (await admin.from('butler_social_actions').select('action_type,status,sent_at,created_at,idempotency_key').eq('owner_id', ownerId).eq('action_type', kind).eq('status', 'sent').order('sent_at', { ascending: false }).limit(100)).data ?? [];
+  const within = (h: number) => recent.filter((a: any) => a.sent_at && now.getTime() - Date.parse(a.sent_at) < h * 3600_000).length;
+  if (kind === 'comment_post' && within(1) >= Number(rules.max_comments_hour ?? 3)) return json(req, { ok: false, error: 'hourly_comment_limit' }, 429); if (kind === 'dm_send' && within(24) >= Number(rules.max_dms_day ?? 5)) return json(req, { ok: false, error: 'daily_dm_limit' }, 429);
+  const { data: audit, error } = await admin.from('butler_social_actions').insert({ owner_id: ownerId, action_type: kind, target_bvid: res.bvid, target_mid: mid || null, idempotency_key: idempotency, content: content || null, content_hash: hash, status: 'queued' }).select('id').single(); if (error) throw new Error(error.message);
+  const { data: job, error: je } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_social_action', payload: { auditId: audit.id, action: kind, bvid: res.bvid, content, mid, favoriteMediaId: rules.favorite_media_id } }).select('id').single(); if (je) { await admin.from('butler_social_actions').update({ status: 'failed', error: je.message }).eq('id', audit.id); throw new Error(je.message); }
+  return json(req, { ok: true, data: { queued: true, jobId: job.id, actionId: audit.id, action: kind, contentPreview: content.slice(0, 120) } });
 }
 if (action === 'bootstrap') {
       const settings = await ensureSettings(ownerId, admin);

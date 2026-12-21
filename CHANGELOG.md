@@ -21,6 +21,18 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 B站自主社交动作接入队列、节点执行器与审计回写（默认暂停）
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- `butler-core bili_action_request`：接受 socialAction=favorite_add/comment_post/dm_send + 已核验视频 resourceId；总暂停/独立开关/收藏夹/私信allowlist/每小时评论/每日私信/重复幂等均服务端预检；仅基于已核验视频 takeaways/summary 生成评论或主人摘要私信，返回审计id+节点jobId。修正了 socialAction 与内部 action 字段冲突，错误会显式 invalid_social_action。
+- `butler-core node_submit`：bili_social_action 成功后审计写 sent + 外部 rpid/msg_key/externalId + sent_at；失败写 failed，写动作禁用自动重试避免重复外发。
+- `tools/bili-node/bridge.mjs`：新增 `executeSocialJob`，仅白名单 bili_social_action，先只读解析 bvid→aid，再用独立 BiliAutonomousClient 执行收藏/评论/私信；返回审计结果，不返回Cookie。普通只读任务路径保持；只读客户端仍没有写方法。
+- 全量回归、bridge语法、butler-core打包部署通过。真实主人只读实测 `bili_action_request(favorite_add)`：因规则不存在/默认暂停返回 HTTP409 `automation_paused`，没有入队、没有审计伪造、没有任何真实外发。
+- 仍缺：主人控制面板启用规则/配置收藏夹与allowlist、真机预检与受控真实写入测试；默认暂停，不会自动互动。
+
+---
+
 ### 2026-12-22 已核验视频的主人可选公开流程
 
 **提交**：`eef5f22` ｜ **类型**：新增
