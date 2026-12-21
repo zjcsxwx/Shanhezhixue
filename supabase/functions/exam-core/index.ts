@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { bearer, corsHeaders, createId, json, readJsonBody } from '../_shared/http.ts';
 import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
-import { fallbackAnalysis, gradeObjective, parseBlueprint, sampleText, validateExamPayload, type ExamQuestion, type GradeRow } from '../_shared/examCore.ts';
+import { canonicalizeDiagnosis, fallbackAnalysis, gradeObjective, parseBlueprint, sampleText, validateExamPayload, type ExamQuestion, type GradeRow } from '../_shared/examCore.ts';
 import { normalizeTier, reinforceMemory, TIER_LABEL } from '../_shared/brainCore.ts';
 
 const DEFAULT_BLUEPRINT = '单项选择|4|5|客观\n名词解释|2|10|主观\n法译汉|1|20|主观\n汉译法|1|20|主观\n译文赏析|1|20|主观';
@@ -130,7 +130,7 @@ Deno.serve(async (req) => {
         const p = cleanJson(ai.content); const aiSummary = typeof p?.summary === 'string' ? p.summary.trim() : '';
         if (p && Array.isArray(p.weak_points) && Array.isArray(p.mistake_examples)) analysis = { ...p, summary: aiSummary.length >= 8 ? aiSummary : fallbackAnalysis(questions, grades, points).summary, weak_points: p.weak_points.length ? p.weak_points : fallbackAnalysis(questions, grades, points).weak_points, mistake_examples: p.mistake_examples.length ? p.mistake_examples : fallbackAnalysis(questions, grades, points).mistake_examples, next_actions: Array.isArray(p.next_actions) && p.next_actions.length ? p.next_actions : fallbackAnalysis(questions, grades, points).next_actions, generated_by: 'model', ledgerId: ai.ledgerId };
       } catch (e) { console.error('[exam-core] analysis fallback', e instanceof Error ? e.message : e); }
-      analysis = { ...analysis, grades };
+      analysis = canonicalizeDiagnosis({ ...analysis, grades }, questions, points);
       const earned = grades.reduce((n, g) => n + Number(g.score ?? 0), 0); const now = new Date().toISOString();
       const { data: updated, error } = await admin.from('butler_exam_papers').update({ answers, analysis, earned_score: earned, status: 'submitted', submitted_at: now }).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message);
       for (const w of (Array.isArray(analysis.weak_points) ? analysis.weak_points : []).slice(0, 8)) if (w?.title) { const label = `待巩固：${String(w.title).slice(0, 48)}`; await admin.from('butler_profile_signals').delete().eq('owner_id', ownerId).eq('kind', 'level').eq('label', label).eq('confirmed', false); await admin.from('butler_profile_signals').insert({ owner_id: ownerId, kind: 'level', label, detail: `试卷《${paper.title}》${w.diagnosis ?? ''} ${w.review_advice ?? ''}`.slice(0, 500), confidence: 0.82, confirmed: false, evidence_ref: { source: 'exam_paper', paperId: id, errorRate: w.error_rate ?? null } }); await reinforceExamMemory(admin, ownerId, String(w.title), String(w.diagnosis ?? ''), String(w.review_advice ?? ''), id); }

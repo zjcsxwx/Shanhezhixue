@@ -67,3 +67,17 @@ export function fallbackAnalysis(questions: ExamQuestion[], grades: GradeRow[], 
   const total = grades.reduce((n, g) => n + g.maxScore, 0); const earned = grades.reduce((n, g) => n + Number(g.score ?? 0), 0); const pending = grades.some((g) => g.verdict === 'ungraded');
   return { summary: `${pending ? '客观题已判分，开放题等待模型量规评估。' : '全部题目已按客观答案或量规评估。'}当前得分 ${earned}/${total}。${weak.length ? `优先复盘 ${weak.length} 个失分考点。` : '未发现失分点，可提高变式难度。'}`, weak_points: weak.slice(0, 10), mistake_examples: examples.slice(0, 10), next_actions: weak.length ? [`重做并口述 ${weak[0].title} 的判据`, '隔一天完成同考点变式题，再检查是否真正迁移'] : ['保持节奏，尝试限时综合卷'], generated_by: 'deterministic_fallback' };
 }
+
+/** 将模型诊断里的近义考点名归并到试卷知识点规范名，保证错题记忆与跨卷统计可稳定累计。 */
+export function canonicalizeDiagnosis(analysis: any, questions: ExamQuestion[], points: KnowledgePoint[]): any {
+  const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s·—\-_:：，。、“”"'（）()]/g, '');
+  const resolve = (raw: any): KnowledgePoint | undefined => {
+    const id = String(raw?.knowledge_point_id ?? raw?.knowledgePointId ?? ''); if (id && points.some((p) => p.id === id)) return points.find((p) => p.id === id);
+    const title = norm(raw?.title ?? raw?.knowledge_point); if (!title) return undefined;
+    return points.find((p) => norm(p.title) === title) ?? points.find((p) => { const t = norm(p.title); return t.length >= 3 && (t.includes(title) || title.includes(t)); });
+  };
+  const weakPoints = (Array.isArray(analysis?.weak_points) ? analysis.weak_points : []).map((w: any) => { const kp = resolve(w); return kp ? { ...w, title: kp.title, knowledge_point_id: kp.id } : w; });
+  const canonicalTitles = new Set(weakPoints.map((w: any) => String(w.title ?? '')));
+  const examples = (Array.isArray(analysis?.mistake_examples) ? analysis.mistake_examples : []).map((m: any) => { const q = questions.find((x) => x.id === String(m?.question_id)); const kp = q ? points.find((p) => p.id === q.knowledgePointId) : resolve({ title: m?.knowledge_point }); return kp && canonicalTitles.has(kp.title) ? { ...m, knowledge_point: kp.title } : m; });
+  return { ...analysis, weak_points: weakPoints, mistake_examples: examples };
+}

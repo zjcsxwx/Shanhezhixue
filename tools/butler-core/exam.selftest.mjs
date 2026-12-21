@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { fallbackAnalysis, gradeObjective, parseBlueprint, sampleText, validateExamPayload } from '../../supabase/functions/_shared/examCore.ts';
+import { canonicalizeDiagnosis, fallbackAnalysis, gradeObjective, parseBlueprint, sampleText, validateExamPayload } from '../../supabase/functions/_shared/examCore.ts';
 const bp = parseBlueprint('单项选择|2|5|客观\n法译汉|1|20|主观'); assert.equal(bp.length, 2); assert.equal(bp[0].objective, true); assert.equal(bp[1].objective, false);
 assert.equal(parseBlueprint('').length, 0); assert.equal(parseBlueprint('判断题|99|999').at(0).count, 20); assert.throws(() => parseBlueprint(Array(12).fill('单选|10|5').join('\n')), /too_many/);
 const payload = { knowledge_points: [{ id: 'kp1', title: '法译汉长句主干', summary: '先找谓语主干', module: 'fr_zh', source_title: '测试教材', evidence_quote: '先找谓语' }, { id: 'kp2', title: '汉译法时态配合', summary: '主从时态配合' }], questions: [
@@ -15,4 +15,5 @@ grades[2] = { ...grades[2], score: 14, verdict: 'partial', feedback: '主干正�
 const analysis = fallbackAnalysis(valid.questions, grades, valid.points); assert.match(analysis.summary, /19\/30/); assert.equal(analysis.weak_points.length, 2); assert.equal(analysis.mistake_examples[0].question_id, 'q2'); assert.match(analysis.mistake_examples[1].why_wrong, /主干正确/); assert.match(analysis.next_actions[0], /法译汉长句主干|归化/);
 assert.equal(gradeObjective([valid.questions[0]], {}).at(0).score, 0);
 const longText = 'BEGIN' + 'a'.repeat(1000) + 'CENTER' + 'b'.repeat(999) + 'FINISH'; const sampled = sampleText(longText, 300); assert.ok(sampled.length <= 300); assert.ok(sampled.includes('BEGIN') && sampled.includes('CENTER') && sampled.includes('FINISH'), '长教材应同时抽样开头、中段、结尾'); assert.equal(sampleText('短教材原文', 300), '短教材原文');
+const mappedQuestions = valid.questions.map((q) => q.id === 'q2' ? { ...q, knowledgePointId: 'kp2' } : q); const diag = canonicalizeDiagnosis({ weak_points: [{ knowledge_point_id: 'kp2', title: '模型自拟名称' }, { title: '时态配合' }], mistake_examples: [{ question_id: 'q2', knowledge_point: '别名' }] }, mappedQuestions, valid.points); assert.equal(diag.weak_points[0].title, '汉译法时态配合'); assert.equal(diag.weak_points[1].title, '汉译法时态配合'); assert.equal(diag.mistake_examples[0].knowledge_point, '汉译法时态配合', '错题例题按题号归并到同一规范考点');
 console.log('exam selftest PASS · blueprint parse · mixed objective/open validation · grading · weak points and mistake examples');
