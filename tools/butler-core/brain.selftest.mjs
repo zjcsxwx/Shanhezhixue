@@ -12,5 +12,6 @@ a = advanceAutonomousItems(a.items); assert.equal(a.action, 'step_complete_next_
 let loop = a.items; for (let i = 0; i < 8; i++) { const step = advanceAutonomousItems(loop); loop = step.items; if (step.finishedCycle) { assert.equal(step.action, 'cycle_completed'); break; } }
 const grown = appendIterationItems(loop, 1); assert.equal(grown.length, 7); assert.equal(grown[5].status, 'in_progress'); assert.equal(grown[6].status, 'pending');
 const snap = snapshotPlan({ title: 'A', goal: 'G', plan_type: 'autonomous', status: 'active', version: 2 }, grown); assert.equal(snap.items.length, 7); assert.equal(snap.version, 2);
+const kept = normalizePlanItems([{ title: '复盘', status: 'done', result: '真实产出', result_meta: { executor: 'model' } }])[0]; assert.equal(kept.result, '真实产出'); assert.equal(kept.result_meta.executor, 'model'); assert.equal(snapshotPlan({ title: 'A', version: 1 }, [kept]).items[0].result, '真实产出');
 assert.equal(normalizePlanItems([{ title: 'x', status: 'bad' }])[0].status, 'pending');
 console.log('brain selftest PASS · short→long→foundation · plan parsing/templates · autonomous tick loop · iteration snapshot');

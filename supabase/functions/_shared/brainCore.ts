@@ -17,7 +17,7 @@ export function reinforceMemory(tierRaw: unknown, strengthRaw: unknown, amount =
   return { tier, strength, promoted };
 }
 
-export interface PlanItemDraft { title: string; detail?: string; status?: 'pending' | 'in_progress' | 'done' | 'blocked' }
+export interface PlanItemDraft { title: string; detail?: string; status?: 'pending' | 'in_progress' | 'done' | 'blocked'; result?: string; result_meta?: Record<string, unknown> }
 export function normalizePlanItems(input: unknown, limit = 24): PlanItemDraft[] {
   if (!Array.isArray(input)) return [];
   const out: PlanItemDraft[] = [];
@@ -27,7 +27,7 @@ export function normalizePlanItems(input: unknown, limit = 24): PlanItemDraft[] 
     if (!title) continue;
     const detail = String((raw as any)?.detail ?? '').trim().slice(0, 800);
     const status = ['pending', 'in_progress', 'done', 'blocked'].includes((raw as any)?.status) ? (raw as any).status : 'pending';
-    out.push({ title, detail, status });
+    out.push({ title, detail, status, result: typeof (raw as any)?.result === 'string' ? (raw as any).result.slice(0, 2000) : '', result_meta: (raw as any)?.result_meta && typeof (raw as any).result_meta === 'object' ? (raw as any).result_meta : {} });
   }
   return out;
 }
@@ -46,9 +46,9 @@ export function parsePlanSteps(text: unknown): PlanItemDraft[] {
   return String(text ?? '').split(/\r?\n/).map((s) => s.replace(/^\s*(?:[-*•]|\d+[.、)])\s*/, '').trim()).filter(Boolean).slice(0, 24).map((title) => ({ title: title.slice(0, 160), detail: '', status: 'pending' }));
 }
 
-export interface PlanSnapshotItem { id?: string; title: string; detail: string; status: string; position: number }
+export interface PlanSnapshotItem { id?: string; title: string; detail: string; status: string; position: number; result?: string; result_meta?: Record<string, unknown> }
 export function snapshotPlan(plan: any, items: PlanItemDraft[] | PlanSnapshotItem[]) {
-  return { title: plan.title, goal: plan.goal, planType: plan.plan_type ?? plan.planType, status: plan.status, version: plan.version, items: items.map((it: any, i: number) => ({ title: it.title, detail: it.detail ?? '', status: it.status ?? 'pending', position: it.position ?? i })) };
+  return { title: plan.title, goal: plan.goal, planType: plan.plan_type ?? plan.planType, status: plan.status, version: plan.version, items: items.map((it: any, i: number) => ({ title: it.title, detail: it.detail ?? '', status: it.status ?? 'pending', position: it.position ?? i, result: it.result ?? '', result_meta: it.result_meta ?? {} })) };
 }
 
 /** 自主计划每次 tick：先推进进行中的步骤，再开启下一步。返回更新后的状态及日志动作。 */
@@ -68,5 +68,5 @@ export function advanceAutonomousItems(items: PlanItemDraft[]): { items: PlanIte
 
 /** 完成一轮后追加复盘迭代，不删除已完成证据。 */
 export function appendIterationItems(items: PlanItemDraft[], cycle: number): PlanItemDraft[] {
-  return [...items, { title: `第 ${cycle} 轮复盘：对照基线检查错误是否减少`, detail: '读取上一轮运行记录与薄弱点，保留有效策略，标记需要调整的一步。', status: 'in_progress' as const }, { title: `第 ${cycle} 轮迁移：换一个新语境复用本轮策略`, detail: '用不同主题的法译汉或汉译法题检验迁移，并记录证据。', status: 'pending' as const }];
+  return [...items, { title: `第 ${cycle} 轮复盘：对照基线检查错误是否减少`, detail: '读取上一轮运行记录与薄弱点，保留有效策略，标记需要调整的一步。', status: 'in_progress' as const, result: '', result_meta: {} }, { title: `第 ${cycle} 轮迁移：换一个新语境复用本轮策略`, detail: '用不同主题的法译汉或汉译法题检验迁移，并记录证据。', status: 'pending' as const, result: '', result_meta: {} }];
 }

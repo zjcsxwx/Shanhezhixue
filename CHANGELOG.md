@@ -21,6 +21,45 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 自主计划真实步骤执行器与持久化产出
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+自主计划此前只推进步骤状态、写日志和版本，没有为完成步骤留下实际工作产出；网页与 DSH 面板只能看到状态，无法检查大肥鱼究竟做了什么。
+
+#### 变更内容
+
+- `butler_plan_items` 新增 `result` 与 `result_meta`，修订快照、自动复盘重插步骤、回退恢复都保留产出。
+- `butler-core` 新增 `executeAutonomousStep`：自主步骤从进行中变为完成时执行。
+  - 检索/采集/筛选/资料整理类步骤真的向 `butler_connector_jobs` 排入 `bili_discover` 只读采集任务，返回 jobId 与三模块关键词，不伪造资料。
+  - 其余步骤读取真实画像信号、资源、记忆与近期步骤产出，经统一预算网关生成 150 字内具体结果、证据引用与风险，写入 result/result_meta（executor=model、ledgerId、model）。
+  - 模型失败或预算耗尽走 failed_closed，不编造成果；失败原因写入 result。
+- 后台/网页/面板推进均复用此执行器；主人计划仍只走分叉判断，不冒充主人完成证据。
+- 修复跨 tick 归一化丢失历史 result 的缺陷；运行摘要附加步骤产出，网页计划卡和 DSH 面板显示「执行产出」。
+- 新增迁移 `20261221000600_plan_step_results.sql`，已应用并部署。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221000600_plan_step_results.sql`
+- `supabase/functions/_shared/brainCore.ts`、`supabase/functions/butler-core/index.ts`
+- `src/api/brainCloud.ts`、`src/components/BrainWorkspace.tsx`
+- `dsh-plugin/dafeiyu-second-brain/client.js`（已重新安装）
+- `tools/butler-core/brain.selftest.mjs`、`live.brain-e2e.mjs`
+
+#### 验证方式
+
+- 十一组本地测试、tsc、Vite 构建通过。
+- 真实临时用户 E2E：自主计划第一步骤真实模型产出指出近期薄弱点为「法译汉长句分析：谓语定位、主干识别、关系从句/分词短语/插入语处理及语序重组」；result_meta.executor=model，自动迭代 v2 后产出保留，回退正常；临时用户已删除。
+- 检索类步骤会返回真实排队 jobId，后续 B 站节点领取与上架沿用已验收的只读流水线。
+
+#### 回滚方式
+
+恢复上一版函数/前端/插件；新增列向后兼容可保留。历史修订中已有的 result 不会影响旧代码。
+
+---
+
 ### 2026-12-21 私人语料按需召回与 DSH 面板多方案选择
 
 **提交**：`aba2a88` ｜ **类型**：新增
