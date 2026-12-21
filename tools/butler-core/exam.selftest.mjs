@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { fallbackAnalysis, gradeObjective, parseBlueprint, validateExamPayload } from '../../supabase/functions/_shared/examCore.ts';
+const bp = parseBlueprint('单项选择|2|5|客观\n法译汉|1|20|主观'); assert.equal(bp.length, 2); assert.equal(bp[0].objective, true); assert.equal(bp[1].objective, false);
+assert.equal(parseBlueprint('').length, 0); assert.equal(parseBlueprint('判断题|99|999').at(0).count, 20); assert.throws(() => parseBlueprint(Array(12).fill('单选|10|5').join('\n')), /too_many/);
+const payload = { knowledge_points: [{ id: 'kp1', title: '法译汉长句主干', summary: '先找谓语主干', module: 'fr_zh', source_title: '测试教材', evidence_quote: '先找谓语' }, { id: 'kp2', title: '汉译法时态配合', summary: '主从时态配合' }], questions: [
+  { id: 'q1', type: '单项选择', module: 'fr_zh', knowledge_point_id: 'kp1', prompt: '下列哪项先做？', options: ['查词典', '找谓语主干', '逐词翻译'], correctOption: 1, reference: 'B，先找主干', rubric: ['选择正确'], maxScore: 5 },
+  { id: 'q2', type: '单项选择', prompt: '归化策略指？', options: ['保留形式', '贴近目的语'], correctOption: 1, reference: 'B', maxScore: 5 },
+  { id: 'q3', type: '法译汉', module: 'fr_zh', knowledge_point_id: 'kp1', prompt: '翻译句子', sourceText: 'La traduction exige de comprendre.', reference: '翻译需要理解。', rubric: ['主干准确', '语序自然'], maxScore: 20 },
+] };
+const valid = validateExamPayload(payload, bp); assert.equal(valid.questions.length, 3); assert.equal(valid.questions[0].objective, true); assert.equal(valid.questions[2].objective, false); assert.equal(valid.questions[1].knowledgePointId, 'kp1', '未知考点回退第一个有效考点');
+assert.equal(validateExamPayload({ ...payload, questions: payload.questions.filter((q) => q.type !== '法译汉') }, bp).questions.length, 0, '缺少蓝图题型整卷拒绝');
+let grades = gradeObjective(valid.questions, { q1: '1', q2: '0', q3: '我的译文' }); assert.equal(grades[0].score, 5); assert.equal(grades[1].score, 0); assert.equal(grades[2].verdict, 'ungraded');
+grades[2] = { ...grades[2], score: 14, verdict: 'partial', feedback: '主干正确，语序可改' };
+const analysis = fallbackAnalysis(valid.questions, grades, valid.points); assert.match(analysis.summary, /19\/30/); assert.equal(analysis.weak_points.length, 2); assert.equal(analysis.mistake_examples[0].question_id, 'q2'); assert.match(analysis.mistake_examples[1].why_wrong, /主干正确/); assert.match(analysis.next_actions[0], /法译汉长句主干|归化/);
+assert.equal(gradeObjective([valid.questions[0]], {}).at(0).score, 0);
+console.log('exam selftest PASS · blueprint parse · mixed objective/open validation · grading · weak points and mistake examples');

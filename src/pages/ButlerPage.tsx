@@ -8,6 +8,7 @@ import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import BrainWorkspace from '../components/BrainWorkspace';
+import ExamStudio from '../components/ExamStudio';
 import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
   addEvent, formatClock, formatTokens, generateDailyBundle, handleButlerCommand, newId,
@@ -614,6 +615,8 @@ export default function ButlerPage() {
               </div>
             </div>
           )}
+
+          {tab === 'practice' && <div className="mt-8 border-t border-borderSoft pt-8"><ExamStudio cloudMode={cloudMode} /></div>}
 
           {tab === 'chat' && (
             <div className="animate-fade-in max-w-4xl">

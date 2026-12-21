@@ -19,3 +19,7 @@ verify_jwt = true
 # 部署：supabase functions deploy butler-core
 [functions.butler-core]
 verify_jwt = true
+
+# 教材驱动的考点提取、整卷生成、主观题量规评分与易错点分析（主人 JWT）
+[functions.exam-core]
+verify_jwt = true

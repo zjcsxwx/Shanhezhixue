@@ -1,0 +1,16 @@
+import { supabase } from '../lib/supabase';
+export interface ExamQuestion { id: string; type: string; module: string; knowledgePointId: string; prompt: string; options?: string[]; correctOption?: number; reference: string; rubric: string[]; maxScore: number; sourceText?: string; objective: boolean }
+export interface ExamPoint { id: string; title: string; summary: string; module: string; sourceTitle: string; evidenceQuote: string }
+export interface ExamGrade { questionId: string; score: number|null; maxScore: number; objective: boolean; verdict: string; feedback: string }
+export interface ExamPaper { id: string; title: string; exam_type: string; duration_minutes: number; status: string; blueprint: { type: string; count: number; score: number; objective: boolean }[]; source_docs: { id: string; title: string; kind: string }[]; knowledge_points: ExamPoint[]; questions: ExamQuestion[]; answers: Record<string,string>; analysis: any; total_score: number; earned_score: number; created_at: string; submitted_at?: string }
+export interface ExamDoc { id: string; title: string; kind: string; tags?: string[]; updated_at: string }
+export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string }
+async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('exam-core', { body: { action, ...payload } });
+  if (error) { let msg = error.message; try { const ctx = (error as any).context; if (ctx) { const b = await ctx.clone().json().catch(() => null); if (b?.error) msg = String(b.error); } } catch {} throw new Error(msg); }
+  if (!data?.ok) throw new Error(String(data?.error ?? 'exam_core_error')); return data.data as T;
+}
+export const examBootstrapCloud = () => invoke<ExamBootstrap>('exam_bootstrap');
+export const examGenerateCloud = (input: { title: string; examType: string; durationMinutes: number; materialIds: string[]; blueprintText: string }) => invoke<ExamPaper>('exam_generate', input);
+export const examSubmitCloud = (id: string, answers: Record<string, string>) => invoke<ExamPaper>('exam_submit', { id, answers });
+export const examFollowupCloud = (paperId: string) => invoke<ExamPaper>('exam_followup', { paperId });
