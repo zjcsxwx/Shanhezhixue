@@ -119,10 +119,12 @@ try {
   console.log(`PASS 每日练习生成（${practiceResult.source}）、客观题判分与错题薄弱信号`);
 
   step = 'persona chat and explicit feedback';
-  const chatted = await ok('command', { text: '我每次做汉译法都先逐词对应，写出来的句子很生硬。你怎么看？' }, owner);
-  assert.ok(chatted.reply && chatted.reply.length >= 12, '大肥鱼应返回真实思考对话');
+  await ok('corpus_save', { title: '私人译法：法译汉长句三步拆句', kind: 'method', tags: ['法译汉', '长句', '私人判据'], content: '我自己的固定判据：法译汉长句先圈出谓语和主干，再处理从句与分词。遇到长句先切分，不要逐词硬译。' }, owner);
+  const chatted = await ok('command', { text: '按我的私人译法，法译汉长句的第一步是什么？先别展开。' }, owner);
   assert.equal(/思想主权契约|去机械化准则|背景资料：以下内容/.test(chatted.reply), false, '不得泄露系统提示');
   console.log('REPLY_PREVIEW', chatted.reply.replace(/\s+/g, ' ').slice(0, 360));
+  assert.ok(chatted.reply && chatted.reply.length >= 2, '大肥鱼应返回真实思考对话');
+  assert.match(chatted.reply, /谓语|主干|三步/, '回答应引用刚上传的私人语料判据');
   snap = await ok('bootstrap', {}, owner);
   const lastAssistant = [...snap.messages].reverse().find((m) => m.role === 'assistant');
   assert.ok(lastAssistant?.id);
