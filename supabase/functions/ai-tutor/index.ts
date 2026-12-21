@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
       admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
       admin.from('butler_memories').select('id,type,label,detail,locked,confidence,updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
       admin.from('butler_profile_signals').select('kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).in('kind', ['feedback','friction','format','thinking','value']).order('confirmed', { ascending: false }).order('updated_at', { ascending: false }).limit(8),
-      admin.from('butler_corpus_documents').select('id,title,kind,tags,content,status').eq('owner_id', ownerId).eq('status', 'active').order('updated_at', { ascending: false }).limit(120),
+      admin.from('butler_corpus_documents').select('id,title,kind,tags,content,status,layer').eq('owner_id', ownerId).eq('status', 'active').order('updated_at', { ascending: false }).limit(120),
     ]);
     const recallQuery = `${transcript} ${reqBody.topic ?? ''}`; const recalledMemory = selectRelevantMemories(recallQuery, memories ?? [], 8);
     const recalledIds = recalledMemory.map((m: any) => m.id).filter(Boolean); if (recalledIds.length) await admin.from('butler_memories').update({ last_recalled_at: new Date().toISOString() }).eq('owner_id', ownerId).in('id', recalledIds);

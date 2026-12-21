@@ -123,10 +123,11 @@ export interface PracticeQuestion {
 }
 
 export interface PracticeAttempt {
-  answer: string;
-  submittedAt: string;
-  localScore?: number;
-  referenceSeen: boolean;
+answer: string;
+submittedAt: string;
+localScore?: number;
+feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string };
+referenceSeen: boolean;
 }
 
 export interface PracticeState {

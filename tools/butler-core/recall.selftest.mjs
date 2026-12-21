@@ -25,3 +25,7 @@ assert.equal(picked[0].id, 'c', '应优先召回与问题相关的错题记忆')
 const fallback = selectRelevantMemories('你好', memories, 2); assert.equal(fallback[0].id, 'b', '无词法命中时锁定高置信优先');
 const deduped = selectRelevantMemories('', [...memories, { ...memories[0] }], 8); assert.equal(deduped.length, 4, '相同 id 的重复记忆只召回一次'); assert.equal(deduped.filter((m) => m.id === 'a').length, 1);
 console.log('memory recall PASS · query relevance first · locked fallback · dedupe · bounded count');
+const layeredExcerpt = selectCorpusExcerpts('法译汉长句步骤', [{ title: '教材 · 词语与语境', kind: 'method', content: '法译汉长句先找谓语主干。', layer: 'knowledge' }], 1);
+assert.match(buildCorpusContext(layeredExcerpt), /知识层·教材/);
+assert.match(buildCorpusContext([{ title: '我的自传', kind: 'note', excerpt: '真实经历', score: 1 }]), /自我层·个人资料/);
+console.log('corpus layers PASS · self layer marked as personal profile, knowledge layer marked as textbook evidence');

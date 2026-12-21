@@ -21,6 +21,55 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 每日练习开放题真实评分、教材/自我语料分层、出卷题型题数可视化
+
+**提交**：`待提交` ｜ **类型**：修复与新增
+
+#### 用户反馈
+
+- 今日小练只有 3 题，已答后仍显示「本地演示」，开放题没有评分，也没有根据回答记录易错点。
+- 每日小练与 EXAM PAPER LAB 像两个割裂区域。
+- 教材新试卷需要直接设置题型和题数。
+- 既有语料属于自我层，用于个人画像与人格规则；上传教材属于知识层，用于掌握度检验，两层必须准确分开。
+
+#### 变更内容
+
+- `learningCore.validatePracticePayload` 要求至少 4 道合法题，不足 4 题整组拒绝并回退内置四题；模型提示仍要求 4 题。
+- `butler-core practice_submit` 升级：客观题即时判分；翻译与赏析等开放题统一由预算网关调用模型，按参考答案与分项量规逐题给 0–maxScore、verdict 与具体可执行反馈，分数与反馈写入 `butler_practice_attempts.local_score/feedback`。模型失败或预算不足明确标未评分，不伪造分数、不写失分画像。
+- 开放题得分低于 60% 自动写入 `待巩固：模块` 画像信号与学习型短期记忆，注明题号、分值、模型反馈证据；客观错题继续走原薄弱信号与记忆强化。事件记录统计评分题数、得分与待巩固点。
+- 每日练习前端显示「云端模型评分」状态、所有题型的分数（含开放题）和模型逐题反馈；原「本地演示」「以后接入」文案清除。
+- 每日练习标题旁新增大按钮「一键进入 EXAM PAPER LAB · 教材驱动测评」，平滑滚动到同页锚点 `exam-paper-lab`，两侧共用云端薄弱信号与自动记忆。
+- EXAM PAPER LAB 出卷器新增可视化蓝图编辑器：每个题型一行，可直接改题型名称、题数、每题分值、客观/主观，可添加或删除题型；下方高级蓝图文本实时同步，同时保留实时总题数/满分/客观题预览与模板。
+- 新增迁移 `20261221000900_corpus_layers.sql`：`butler_corpus_documents.layer` 取 `self|knowledge`，默认 self，带检查约束与索引。真实主人 7 份 `origin=local_pdf_textbook` 教材标为 knowledge，其余 46 份既有自传、规则、画像、写作语料保持 self（验证 7/46）。
+- 语料编辑器上传/新建时可明确选择「自我层 · 个人画像与规则」或「知识层 · 教材与学科知识」，保存 `layer`；列表显示自我层/知识层数量与每项徽标，检查器显示层用途。DSH 无 layer 的旧上传默认留在 self。
+- `exam-core` 与 `exam_bootstrap` 只读取本人 active 且 `layer=knowledge` 的教材；自我层不进入出卷材料。语料召回真实返回 layer，包装为「自我层·个人资料」用于画像、人格规则、写作偏好与经历，「知识层·教材」用于解释与掌握检验，两者不混用。
+
+#### 对真实主人今日旧作答的补评分
+
+- 只读核对原今日小练确为模型历史生成 3 题、已提交，3 个开放题 `local_score=null` 且无 feedback。
+- 已为本人那 3 道既有作答补做模型量规评分：3 题全部 `gradedBy=model`、无未评分；分别 1/4、1/4、1/5，总分 3/13；写入具体反馈及「待巩固：法译汉／汉译法／翻译赏析」信号与记忆。未输出或改写作答正文。
+- 刷新线上页面即可看到已评分数与反馈；新生成的小练固定完整四题。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221000900_corpus_layers.sql`
+- `supabase/functions/_shared/learningCore.ts`、`corpusRecall.ts`
+- `supabase/functions/butler-core/index.ts`、`ai-tutor/index.ts`、`exam-core/index.ts`（均已部署）
+- `src/pages/ButlerPage.tsx`、`src/components/ExamStudio.tsx`、`BrainWorkspace.tsx`、`src/api/brainCloud.ts`、`src/lib/butlerTypes.ts`、`butlerCloudMap.ts`
+- `tools/butler-core/live.e2e.mjs`、`learning.selftest.mjs`、`recall.selftest.mjs`
+
+#### 验证方式
+
+- 全量回归通过，`tsc --noEmit` 0 错误，Vite 生产构建通过；三函数部署成功。
+- 真实临时用户 live.e2e：小练固定 4 题（本次回退内置题），3 道开放题全部模型评分且反馈有效，客观错题判分、低分待巩固信号与学习记忆写入，得分 0/35（测试答案为占位符），临时用户删除。
+- 真实主人回查：exam_bootstrap 返回 `examDocs=7, allKnowledge=true, papers=1`；语料层统计 knowledge=7、self=46。
+
+#### 回滚方式
+
+恢复相关函数与前端上一版；layer 列可保留，旧代码忽略。回归前的历史每日小练仍保留真实补评分，不撤销。
+
+---
+
 ### 2026-12-21 每日练习优先针对最新真实薄弱考点出原创变式
 
 **提交**：`1c44600` ｜ **类型**：优化

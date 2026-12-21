@@ -581,9 +581,9 @@ export default function ButlerPage() {
 
           {tab === 'practice' && (
             <div className="animate-fade-in max-w-4xl">
-              <div className="mb-5"><h2 className="text-2xl font-extrabold tracking-tight">练习与试卷</h2><p className="text-sm text-textLight mt-1">AI 生成练习，非官方真题。覆盖法译汉、汉译法、翻译赏析与基础辨析。</p></div>
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-2xl font-extrabold tracking-tight">练习与试卷</h2><p className="text-sm text-textLight mt-1">每日小练与教材整卷共用同一套云端评分、薄弱信号和自动记忆强化。</p></div><button onClick={() => document.getElementById('exam-paper-lab')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md hover:from-indigo-500 hover:to-violet-500">一键进入 EXAM PAPER LAB · 教材驱动测评 <span aria-hidden>↓</span></button></div>
               <div className="bg-white rounded-2xl border border-borderSoft shadow-soft p-5 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderSoft"><div><h3 className="font-extrabold text-lg">{state.practice.title}</h3><p className="text-xs text-textLight mt-1">{state.practice.date} · 建议 15 至 20 分钟 · 共 {state.practice.questions.length} 题 · 已答 {answered} 题</p></div><span className="text-xs font-bold px-3 py-1.5 rounded-full bg-softBlue text-deepBlue">本地演示：开放题展示参考与量规</span></div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderSoft"><div><h3 className="font-extrabold text-lg">{state.practice.title}</h3><p className="text-xs text-textLight mt-1">{state.practice.date} · 建议 15 至 20 分钟 · 共 {state.practice.questions.length} 题 · 已答 {answered} 题</p></div><span className="text-xs font-bold px-3 py-1.5 rounded-full bg-softBlue text-deepBlue">{cloudMode ? (state.practice.submitted ? '云端已评分 · 逐题反馈与薄弱信号' : '云端模型评分 · 提交即反馈') : '本地演示 · 未连接云端'}</span></div>
                 <div className="space-y-5 mt-5">
                   {state.practice.questions.map((q, idx) => {
                     const meta = MODULE_META[q.module]; const a = state.practice.attempts[q.id]; const submitted = state.practice.submitted;
@@ -599,7 +599,7 @@ export default function ButlerPage() {
                         )}
                         {submitted && (
                           <div className="mt-3 rounded-xl bg-white border border-emerald-200/70 p-4">
-                            <div className="flex items-center justify-between mb-2"><span className="text-xs font-bold text-emerald-700">参考答案与评分量规</span>{q.kind === 'objective' && a?.localScore !== undefined && <span className="text-xs font-bold text-emerald-700">客观题 {a.localScore}/{q.maxScore}</span>}</div>
+                            <div className="flex items-center justify-between mb-2"><span className="text-xs font-bold text-emerald-700">参考答案与评分量规</span><span className="text-xs font-bold text-emerald-700">{a?.feedback?.score !== undefined && a?.feedback?.score !== null ? `${q.kind === 'objective' ? '客观题' : '主观题'} ${a.feedback.score}/${a.feedback.maxScore ?? q.maxScore}` : submitted ? '本题未评分' : ''}</span></div>{a?.feedback?.feedback && <div className={`mb-3 rounded-xl border px-3 py-2.5 text-xs leading-relaxed ${a.feedback.gradedBy === 'model' || a.feedback.gradedBy === 'objective' ? 'border-indigo-100 bg-indigo-50/60 text-indigo-900' : 'border-amber-200 bg-amber-50 text-amber-800'}`}><b>{a.feedback.gradedBy === 'model' ? '模型按量规评分 · 逐题反馈：' : a.feedback.gradedBy === 'objective' ? '判分说明：' : '评分状态：'}</b>{a.feedback.feedback}</div>}
                             <p className="text-sm leading-relaxed whitespace-pre-wrap mb-3">{q.reference}</p>
                             <ul className="space-y-1.5">{q.rubric.map((r) => <li key={r} className="text-xs text-textLight flex gap-2"><span className="text-accent">•</span>{r}</li>)}</ul>
                           </div>
@@ -610,7 +610,7 @@ export default function ButlerPage() {
                 </div>
                 <div className="mt-5 flex flex-wrap items-center gap-3">
                   {!state.practice.submitted ? <button onClick={handleSubmitPractice} disabled={answered < state.practice.questions.length} className="bg-deepBlue hover:bg-accent text-white font-bold text-sm px-5 py-3 rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-colors">提交今日小练{answered < state.practice.questions.length ? `（还有 ${state.practice.questions.length - answered} 题）` : ''}</button> : <span className="flex items-center gap-2 text-sm font-bold text-emerald-700"><CheckCircle className="w-4 h-4" />已提交，可回看参考与量规</span>}
-                  <span className="text-xs text-textLight">开放题由本地展示参考反馈；云端模型接入后将逐维给分、引用证据并标注置信度。</span>
+                  <span className="text-xs text-textLight">提交后客观题即时判分，翻译与赏析题由模型按参考答案和分项量规逐题评分；低分主观题与错答客观题都会写入待巩固信号并自动强化学习记忆。</span>
                 </div>
               </div>
             </div>

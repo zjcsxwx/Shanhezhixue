@@ -44,10 +44,10 @@ export function mapCloudSnapshot(raw: any, fallback: ButlerState): ButlerState {
     id: String(a.id), kind: APPROVAL_KINDS.includes(a.kind) ? a.kind : 'publish', title: str(a.title), description: str(a.description), payload: a.payload ?? {},
   }));
   const rawAttempts: any[] = Array.isArray(raw?.practice?.attempts) ? raw.practice.attempts : [];
-  const attempts: Record<string, { answer: string; submittedAt: string; localScore?: number; referenceSeen: boolean }> = {};
+  const attempts: Record<string, { answer: string; submittedAt: string; localScore?: number; feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string }; referenceSeen: boolean }> = {};
   for (const a of rawAttempts) {
     attempts[String(a.question_id)] = {
-      answer: str(a.answer), submittedAt: str(a.submitted_at), localScore: a.local_score === null || a.local_score === undefined ? undefined : num(a.local_score), referenceSeen: Boolean(a.reference_seen),
+      answer: str(a.answer), submittedAt: str(a.submitted_at), localScore: a.local_score === null || a.local_score === undefined ? undefined : num(a.local_score), feedback: a.feedback && typeof a.feedback === 'object' ? a.feedback : undefined, referenceSeen: Boolean(a.reference_seen),
     };
   }
   const practice = raw?.practice && Array.isArray(raw.practice.questions) && raw.practice.questions.length
