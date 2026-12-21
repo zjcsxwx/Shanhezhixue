@@ -7,7 +7,7 @@ import {
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
+import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
   addEvent, formatClock, formatTokens, generateDailyBundle, handleButlerCommand, newId,
   resolveApproval, submitPractice, updateMemory,
@@ -93,6 +93,8 @@ export default function ButlerPage() {
   const [cloudError, setCloudError] = useState('');
   const [issuedNodeToken, setIssuedNodeToken] = useState('');
   const [nodeRegisterBusy, setNodeRegisterBusy] = useState(false);
+  const [feedbackBusy, setFeedbackBusy] = useState('');
+  const [feedbackDone, setFeedbackDone] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<ButlerTab>('overview');
   const [moduleFilter, setModuleFilter] = useState<LearningModule | 'all'>('all');
   const [selectedResource, setSelectedResource] = useState<ButlerResource | null>(null);
@@ -369,6 +371,19 @@ export default function ButlerPage() {
     }
   };
 
+  const sendFeedback = async (messageId: string, excerpt: string, verdict: 'helpful' | 'too_direct' | 'too_vague' | 'off_tone' | 'wrong') => {
+    if (!cloudMode || feedbackBusy) return;
+    setFeedbackBusy(verdict);
+    try {
+      const saved = await recordFeedbackCloud({ verdict, messageId, excerpt });
+      setFeedbackDone((prev) => ({ ...prev, [messageId]: saved.label }));
+    } catch (error) {
+      setCloudError(error instanceof Error ? error.message : 'feedback_failed');
+    } finally {
+      setFeedbackBusy('');
+    }
+  };
+
   const resetDemo = () => {
     if (!window.confirm('恢复为大肥鱼演示数据？当前本地记忆、预算与练习记录会被重置。')) return;
     const fresh = createInitialButlerState();
@@ -609,6 +624,17 @@ export default function ButlerPage() {
                       <div className={`max-w-[88%] md:max-w-[78%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'bg-deepBlue text-white rounded-br-md' : 'bg-bgLight border border-borderSoft text-textDark rounded-bl-md'}`}>{m.content}<div className={`text-[10px] mt-1.5 ${m.role === 'user' ? 'text-white/60' : 'text-textLight/80'}`}>{formatClock(m.at)}</div></div>
                     </div>
                   ))}
+                  {cloudMode && (() => {
+                    const last = [...state.messages].reverse().find((m) => m.role === 'assistant');
+                    if (!last) return null;
+                    const done = feedbackDone[last.id];
+                    return <div className="ml-0 md:ml-4 max-w-[92%] flex flex-wrap items-center gap-1.5 rounded-xl bg-softBlue/40 border border-borderSoft px-3 py-2">
+                      {done ? <span className="text-[11px] font-bold text-deepBlue">已记住这次反馈：{done}。模型权重保持不变，后续对话与出题会调整。</span> : <>
+                        <span className="text-[11px] text-textLight mr-1">这次帮我思考了吗？</span>
+                        {([['helpful', '想清楚了'], ['too_direct', '太抢答，多问我'], ['too_vague', '提示再具体点'], ['off_tone', '语气要调整'], ['wrong', '这里有错误']] as const).map(([verdict, label]) => <button key={verdict} disabled={!!feedbackBusy} onClick={() => void sendFeedback(last.id, last.content.slice(0, 180), verdict)} className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-borderSoft text-deepBlue hover:border-accent disabled:opacity-40">{label}</button>)}
+                      </>}
+                    </div>;
+                  })()}
                   {state.pendingApprovals.map((a) => (
                     <div key={a.id} className="ml-0 md:ml-4 max-w-[92%] rounded-2xl border border-amber-300 bg-amber-50 p-4 shadow-sm">
                       <div className="flex items-center gap-2 text-sm font-extrabold text-amber-900 mb-1.5"><AlertTriangle className="w-4 h-4" />需要主人确认 · {a.title}</div>

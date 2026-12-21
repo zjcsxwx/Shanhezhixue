@@ -37,6 +37,7 @@ assert.match(prompt[0].content, /禁止编造/);
 
 const fallback = fallbackPracticeSet();
 assert.equal(validatePracticePayload({ questions: fallback }).length, 4);
+assert.deepEqual(validatePracticePayload({ questions: fallback.filter((q) => q.kind !== 'objective') }), [], '缺少客观题无法形成错题信号，应回退内置题库');
 assert.deepEqual(validatePracticePayload({ questions: fallback.filter((q) => q.module === 'zh_fr') }), [], '必须覆盖三模块');
 assert.deepEqual(validatePracticePayload({ questions: [{ module: 'fr_zh', kind: 'objective', prompt: 'bad objective', reference: 'x', rubric: ['r'], options: ['only one'] }, ...fallback.slice(1)] }), [], '客观题选项不足应整组拒绝');
 const generatedPrompt = buildPracticeMessages('法语笔译理论与实践考试', ['时态配合易错']);

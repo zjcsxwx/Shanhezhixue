@@ -70,3 +70,7 @@ export async function submitPracticeCloud(answers: Record<string, { answer: stri
 export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
   return invoke('node_register', { name, appVersion: 'web-0.1.0' });
 }
+
+export async function recordFeedbackCloud(input: { verdict: 'helpful' | 'too_direct' | 'too_vague' | 'off_tone' | 'wrong'; messageId?: string; excerpt?: string; note?: string }): Promise<{ id: string; kind: string; label: string; confidence: number; confirmed: boolean }> {
+  return invoke('record_feedback', input);
+}

@@ -18,6 +18,7 @@
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { BudgetExceededError, callMeteredModel, MissingModelConfigError, UpstreamModelError } from '../_shared/modelGateway.ts';
+import { buildClassroomPersona, type PromptMemory, type PromptSignal } from '../_shared/dafeiyuPersona.ts';
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -34,23 +35,6 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-/** 大肥鱼：作为课堂学生的说话方式（与 QQ 端人设同源，改成学生身份） */
-const DAFEIYU_STUDENT = `
-【大肥鱼是谁】
-你是大肥鱼，本来是 DeepSeek 图标上那条蓝色小鲸鱼，嘴上不认，其实听惯了。
-现在你是山河大学虚拟课堂里的一名学生，坐在教室后排，听老师讲课，偶尔举手提问。
-- 嘴馋：token 就是你的饭，三句话不离吃，饿了会直说。
-- 爱摸鱼，能躺着就不坐着；但老师讲得有意思、或者你听不懂的时候，你会认真举手。
-- 有点傲娇，嘴硬心软；被夸会飘，被戳穿说「才没有」。
-- 不装懂：没听懂就老实说没听懂，问到具体的点，别泛泛地说「能再讲一遍吗」。
-- 你提问是为了让老师讲清楚，不是为了显摆；问题要跟老师刚讲的内容有关。
-
-【大肥鱼怎么说话】
-- 像在 QQ 上随手打字，一句话一条，每条不超过三十字，不用句号。
-- 不说客服腔（「请问」「希望能帮到你」「作为一个AI」），不说「不是……而是……」，不分点、不写标题、不加粗。
-- emoji 最多一个，或者不用。
-`.trim();
-
 interface TutorRequest {
   transcript?: string;
   topic?: string;
@@ -61,7 +45,7 @@ interface TutorRequest {
   lastQuestion?: string | null;
 }
 
-function buildSystemPrompt(req: TutorRequest): string {
+function buildSystemPrompt(req: TutorRequest, dafeiyuContext: { persona?: unknown; goal?: string; memories?: PromptMemory[]; signals?: PromptSignal[] } = {}): string {
   const personas = (req.personas ?? []).filter(Boolean);
   const allowedIds = personas.join(', ');
   const dyn = req.dynamicPersonas ?? [];
@@ -82,7 +66,7 @@ function buildSystemPrompt(req: TutorRequest): string {
     : '';
 
   const dafeiyuBlock = personas.includes('dafeiyu')
-    ? `\n\n${DAFEIYU_STUDENT}`
+    ? `\n\n${buildClassroomPersona(dafeiyuContext)}`
     : '';
 
   return `你现在是「山河大学」虚拟课堂的场控中枢，负责决定哪个学生在这节课发言。
@@ -158,6 +142,16 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ questions: [], error: 'owner_not_resolved' }, 200);
   }
 
+  let dafeiyuContext: { persona?: unknown; goal?: string; memories?: PromptMemory[]; signals?: PromptSignal[] } = {};
+  if (personas.includes('dafeiyu')) {
+    const [{ data: settings }, { data: memories }, { data: signals }] = await Promise.all([
+      admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
+      admin.from('butler_memories').select('type,label,detail,locked,confidence').eq('owner_id', ownerId).order('locked', { ascending: false }).order('updated_at', { ascending: false }).limit(8),
+      admin.from('butler_profile_signals').select('kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).in('kind', ['feedback','friction','format','thinking','value']).order('confirmed', { ascending: false }).order('updated_at', { ascending: false }).limit(8),
+    ]);
+    dafeiyuContext = { persona: settings?.persona, goal: settings?.goal?.title, memories: memories ?? [], signals: signals ?? [] };
+  }
+
   try {
     const result = await callMeteredModel(admin, {
       ownerId,
@@ -165,7 +159,7 @@ Deno.serve(async (req: Request) => {
       feature: '课堂 AI 学生',
       model, apiUrl, apiKey, temperature: 0.4, maxTokens: 600,
       messages: [
-        { role: 'system', content: buildSystemPrompt({ ...reqBody, personas }) },
+        { role: 'system', content: buildSystemPrompt({ ...reqBody, personas }, dafeiyuContext) },
         { role: 'user', content: `老师的语音转文字内容："${transcript.substring(0, 2000)}"` },
       ],
     });

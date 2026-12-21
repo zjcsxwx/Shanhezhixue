@@ -143,12 +143,13 @@ export function validatePracticePayload(payload: any): GeneratedPracticeQuestion
   }
   if (!out.length) return [];
   if (!modules.has('fr_zh') || !modules.has('zh_fr') || !modules.has('appreciation')) return [];
+  if (!out.some((q) => q.kind === 'objective')) return [];
   return out;
 }
 
 export function buildPracticeMessages(goal: string, weakPoints: string[]): Array<{ role: 'system' | 'user'; content: string }> {
   return [
-    { role: 'system', content: '你是法语专业《笔译理论与实践》出题老师。生成原创课程复习练习，标注为AI生成。必须输出JSON对象 {"questions":[...]}，至少包含 module=fr_zh、zh_fr、appreciation 各一题，可加 foundation。kind限 translate/appreciation/objective。每题带 id,module,kind,prompt,reference,rubric数组,maxScore；翻译题带sourceText；objective题带options与correctOption。法语必须正确，不要复制真题或受版权保护的长段落。' },
+    { role: 'system', content: '你是法语专业《笔译理论与实践》出题老师。生成原创课程复习练习，标注为AI生成。必须输出JSON对象 {"questions":[...]}，共4题，至少包含 module=fr_zh、zh_fr、appreciation 各一题，可加 foundation；必须至少有一题 kind=objective，用于形成可追踪的薄弱点信号。kind限 translate/appreciation/objective。每题带 id,module,kind,prompt,reference,rubric数组,maxScore；翻译题带sourceText；objective题带options与correctOption。法语必须正确，不要复制真题或受版权保护的长段落。' },
     { role: 'user', content: `学习目标：${goal}\n近期薄弱点：${weakPoints.join('；') || '暂无'}\n请控制每日约15至20分钟，共4题。` },
   ];
 }

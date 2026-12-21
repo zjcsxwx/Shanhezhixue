@@ -9,6 +9,7 @@
 - **日报**：legacy `service_role` 真实调用返回 HTTP 200、`skipped:true`，anon 返回 401；兼容 Supabase 新旧服务端密钥。
 - **隔离与边界**：临时 auth 用户验证后删除并级联清理；真实主人节点的一次性令牌只写入本机 `~/.bili-ai/butler-node-token.txt`。早期重复的 6 条待办已取消，避免重复扣费。
 - **双账号**：本地节点支持主账号收藏同步与采集号发现使用独立凭据文件；当前真实扫码的是采集号，主账号收藏夹尚未单独授权，日常主题检索与练习闭环已可运行。
+- **人设 2.0**：大肥鱼升级为认知伙伴，拥有独立的思想主权契约、认知价值、去机械化语言准则与反馈学习闭环；详见 `docs/DAFEIYU_PERSONA.md`。真实主人人格已迁移到 v2，`butler-core`、`ai-tutor` 与画像信号迁移已上线；前端的显式反馈按钮等最新提交推送后生效。
 - **插件宿主补丁**：`dsh-bili-whale 0.4.6` 不兼容 DSH `0.3.0-rc.4` 缺失的 `connection.requestRejection`，临时安装补丁仅作用于 `~/.dsh/profiles/desktop/node_modules/dsh-bili-whale/lib/index.js`，备份在上级目录 `dsh-bili-whale-0.4.6-index.js.bak`；重启 DSH 后养鱼设置页可恢复回环同源访问。仓库主线源码不修改用户主目录插件。
 
 ## 已实现

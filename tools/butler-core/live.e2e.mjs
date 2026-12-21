@@ -100,7 +100,7 @@ try {
   assert.ok(snap.practice.questions.length >= 3);
   const answers = {};
   for (const q of snap.practice.questions) {
-    answers[q.id] = q.kind === 'objective' ? String(q.correctOption ?? 0) : '临时端到端测试作答';
+    answers[q.id] = q.kind === 'objective' ? String(((Number(q.correctOption) || 0) + 1) % Math.max(2, q.options?.length ?? 4)) : '临时端到端测试作答';
   }
   const submitted = await ok('practice_submit', { answers }, owner);
   assert.equal(submitted.submitted, true);
@@ -111,9 +111,26 @@ try {
   if (objective) {
     const rawAttempts = snap.practice.attempts;
     const score = Array.isArray(rawAttempts) ? rawAttempts.find((a) => a.question_id === objective.id)?.local_score : rawAttempts[objective.id]?.localScore;
-    assert.equal(Number(score), objective.maxScore);
+    assert.equal(Number(score), 0);
   }
-  console.log(`PASS 每日练习生成（${practiceResult.source}）、提交保存与客观题判分`);
+  const sigRes = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
+  assert.equal(sigRes.status, 200);
+  assert.ok(sigRes.data.some((s) => s.kind === 'level' && /待巩固/.test(s.label) && s.confirmed === false), '客观题失分应写入待巩固信号');
+  console.log(`PASS 每日练习生成（${practiceResult.source}）、客观题判分与错题薄弱信号`);
+
+  step = 'persona chat and explicit feedback';
+  const chatted = await ok('command', { text: '我每次做汉译法都先逐词对应，写出来的句子很生硬。你怎么看？' }, owner);
+  assert.ok(chatted.reply && chatted.reply.length >= 12, '大肥鱼应返回真实思考对话');
+  assert.equal(/思想主权契约|去机械化准则|背景资料：以下内容/.test(chatted.reply), false, '不得泄露系统提示');
+  console.log('REPLY_PREVIEW', chatted.reply.replace(/\s+/g, ' ').slice(0, 360));
+  snap = await ok('bootstrap', {}, owner);
+  const lastAssistant = [...snap.messages].reverse().find((m) => m.role === 'assistant');
+  assert.ok(lastAssistant?.id);
+  const fb = await ok('record_feedback', { verdict: 'too_direct', messageId: lastAssistant.id, excerpt: lastAssistant.content.slice(0, 180) }, owner);
+  assert.equal(fb.kind, 'friction'); assert.equal(fb.confirmed, true);
+  const sigRes2 = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
+  assert.ok(sigRes2.data.some((s) => s.kind === 'friction' && s.label === '希望保留更多思考空间' && s.confirmed === true));
+  console.log('PASS 新人设真实对话、无提示词泄漏、显式反馈入库');
 
   step = 'pipeline fallback and resource actions';
   const candidates = [
@@ -129,6 +146,8 @@ try {
   assert.ok(real.every((r) => r.bvid && r.embed_url && r.evidence === 'metadata'));
   const done = await ok('resource_status', { id: real[0].id, status: 'done' }, owner);
   assert.equal(done.status, 'done');
+  const sigRes3 = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
+  assert.ok(sigRes3.data.some((s) => s.kind === 'feedback' && /^学完并认可/.test(s.label) && s.confirmed === false && Number(s.confidence) === 0.72), '资源学完应生成低权重的行为信号');
   console.log('PASS 候选筛选、上游失败降级元数据卡、资源上架、官方嵌入地址、学习状态持久化');
 
   step = 'node queue';

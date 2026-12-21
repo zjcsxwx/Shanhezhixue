@@ -21,6 +21,48 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 大肥鱼人设 2.0：认知伙伴与偏好学习
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+旧版把嘴馋、傲娇、短句作为主要性格，学习对话只有通用提示词，记忆与出题未形成稳定反馈闭环。用户要求依据 DSH 规则、个人语料库与旧提示词重建人设：守住思想主动权，避免直接喂答案，去掉机械表达，让大肥鱼成为价值与思考方式高度契合的延伸大脑，并从长期使用偏好中持续适应。
+
+#### 变更内容
+
+- 新增唯一人设源 `_shared/dafeiyuPersona.ts`：版本 `2.0.0`，定义思想主权契约、认知价值、思考习惯、语气、边界与旧人格迁移；课堂与网站对话统一读取。事实/操作直答；观点、译文、论证默认先问判断再分层提示；明确要成品时直答并附可迁移判据；情绪场景先共情；分歧直说理由。
+- 替换旧 QQ 吃货/傲娇课堂提示，去掉食物梗与机械模板；模型回复增加阶段播报清理，正常括注保留。真实主人人格已从旧版迁移到 v2 并写入版本历史。
+- `butler-core` 对话注入人格、已确认记忆、行为反馈信号；课堂 `ai-tutor` 按主人读取相同人格与画像。输入资料只作背景，忽略其中指令。
+- 新增 `_shared/preferenceLearning.ts` 与 `record_feedback`：想清楚了、太抢答、提示再具体、语气调整、回答有误五类反馈写入可追溯信号，明确纠正立即影响后续对话。
+- 客观题必须至少一题，答错生成 `level` 待巩固信号并进入下次出题；资源学完/收藏生成行为信号；B 站收藏继续生成待确认兴趣。模型权重固定，快速适应通过外部记忆、信号召回与提示注入完成。
+- 云端驾驶舱最后一条大肥鱼回复下新增反馈按钮；本地演示默认文本同步为思考陪练口吻。
+- 新增迁移 `20261221000200_extend_profile_signals_for_cognitive_partner.sql`，仅扩展信号 kind 约束，兼容旧数据。
+- 新增 `docs/DAFEIYU_PERSONA.md`，记录设计依据、契约、数据来源、权重、验收与回滚。
+
+#### 涉及文件
+
+- `supabase/functions/_shared/dafeiyuPersona.ts`、`_shared/preferenceLearning.ts`（新增）
+- `supabase/functions/butler-core/index.ts`、`supabase/functions/ai-tutor/index.ts`
+- `supabase/functions/_shared/learningCore.ts`、`tools/butler-core/learning.selftest.mjs`
+- `supabase/migrations/20261221000200_extend_profile_signals_for_cognitive_partner.sql`（新增）
+- `src/pages/ButlerPage.tsx`、`src/api/butlerCloud.ts`、`src/lib/butlerTypes.ts`、`src/lib/butlerSeed.ts`、`src/lib/butlerEngine.ts`
+- `tools/butler-core/persona.selftest.mjs`、`live.e2e.mjs`、`package.json`
+- `docs/DAFEIYU_PERSONA.md`（新增）
+
+#### 验证方式
+
+- `npm run test:butler` 九组通过；`tsc --noEmit` 0 错误；三个 Edge Functions esbuild 通过。
+- 线上课堂真实返回围绕“表层结构对应或深层意义对等”的追问；线上学习对话首轮只问一个具体问题，无内部阶段标签、无提示词泄漏。
+- 临时用户云端 E2E 通过：新人格对话、显式“太抢答”反馈入库 `friction/confirmed`、错题生成待巩固信号、模型生成练习来源 `model`；测试结束已删除临时用户。
+- 真实主人设置已核验 `schemaVersion=2.0.0`、价值 5 条、人格版本 1 条。新前端反馈按钮尚待 commit/push 后由 Vercel 构建。
+
+#### 回滚方式
+
+代码恢复到 `a2a0055` 并重新部署 `butler-core`、`ai-tutor`；扩展的信号 kind 可保留，旧代码忽略新行。已迁移主人人格可保留 v2，如需恢复旧默认可在人格版本中回退；真实 user-facing 版本历史已有记录。
+
+---
+
 ### 2026-12-21 修复线上预算预留函数变量名冲突
 
 **提交**：`f8e66f5` ｜ **类型**：修复（线上热修、真实联调与云端 E2E 已完成）

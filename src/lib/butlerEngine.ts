@@ -217,7 +217,7 @@ export function handleButlerCommand(state: ButlerState, raw: string): ButlerComm
     return { reply: `在呢，${state.persona.address}。今天的目标是「${state.goal.title}」，${state.onlyModule ? '当前只采集一个模块' : '三模块都在计划里'}。想改安排、查预算或者要一句翻译提示，直接说。` };
   }
 
-  return { reply: `收到：「${text}」。在本地演示里我能直接处理暂停与恢复、限定今日模块、调整 token 上限、记忆增删、修改目标、公开确认和重新整理学习包。接入云端内核后，翻译问答与资源检索会走同一套受控指令。` };
+  return { reply: `收到：「${text}」。本地演示能直接处理暂停与恢复、限定模块、调整预算、记忆增删、修改目标和重新整理学习包。想练翻译时，先说说你的译法和理由，我会从最卡住的那一步给提示；云端模式已接通真实思考对话与学习反馈。` };
 }
 
 export function resolveApproval(state: ButlerState, id: string, approve: boolean): { ok: boolean; message: string } {

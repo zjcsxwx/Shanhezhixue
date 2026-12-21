@@ -11,12 +11,16 @@ export type ButlerTab =
   | 'governance';
 
 export interface ButlerPersona {
+  schemaVersion?: string;
   name: string;
   selfName: string;
   address: string;
   tone: string;
   rigor: number;
   proactivity: number;
+  values?: string[];
+  thinkingStyle?: string[];
+  learningStance?: string;
   boundaries: string[];
 }
 
