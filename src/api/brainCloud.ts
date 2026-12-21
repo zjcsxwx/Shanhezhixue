@@ -1,7 +1,7 @@
 import { invoke } from './butlerCloud';
 
 export interface BrainMemory { id: string; type: string; label: string; detail: string; source: string; confidence: number; locked: boolean; tier: 'short'|'long'|'foundation'; strength: number; reinforcement_count: number; created_at: string; updated_at?: string }
-export interface CorpusDoc { id: string; title: string; kind: string; tags: string[]; content: string; source_name: string; status: string; updated_at: string; created_at: string }
+export interface CorpusDoc { id: string; title: string; kind: string; tags: string[]; content: string; source_name: string; metadata?: Record<string, unknown>; status: string; updated_at: string; created_at: string }
 export interface PlanItem { id?: string; plan_id?: string; title: string; detail: string; status: 'pending'|'in_progress'|'done'|'blocked'; position: number }
 export interface Plan { id: string; plan_type: 'owner'|'autonomous'; title: string; goal: string; status: string; version: number; auto_cycles: number; max_auto_cycles: number; created_at: string; updated_at: string; items?: PlanItem[] }
 export interface PlanRevision { id: string; plan_id: string; version: number; reason: string; created_at: string; snapshot?: unknown }

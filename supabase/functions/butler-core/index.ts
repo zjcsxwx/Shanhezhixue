@@ -671,6 +671,7 @@ Deno.serve(async (req: Request) => {
       const kind = ['note','method','case','excerpt','rubric'].includes(String(body.kind)) ? String(body.kind) : 'note';
       const tags = (Array.isArray(body.tags) ? body.tags : String(body.tags ?? '').split(/[,，]/)).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 12);
       const patch: Record<string, unknown> = { title, kind, tags, content, source_name: String(body.source_name ?? '').slice(0, 200), status: body.status === 'archived' ? 'archived' : 'active', updated_at: new Date().toISOString() };
+      if (body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)) patch.metadata = body.metadata;
       let query;
       if (id) query = admin.from('butler_corpus_documents').update(patch).eq('id', id).eq('owner_id', ownerId).select('*').maybeSingle();
       else query = admin.from('butler_corpus_documents').insert({ owner_id: ownerId, ...patch }).select('*').single();

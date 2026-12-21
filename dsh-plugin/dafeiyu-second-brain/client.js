@@ -87,6 +87,14 @@ window.__ModuleLoader__.load({
         files.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 12, maxHeight: 116, overflow: 'auto' } }, files.map((f) => h('button', { key: f.path, disabled: !!busy || imported[f.path], onClick: () => onImport(f), title: `${f.cwd}/${f.path}`, style: { ...css.btn, padding: '6px 10px', fontSize: 11, background: imported[f.path] ? 'rgba(52,211,153,.14)' : 'rgba(15,23,42,.72)', color: imported[f.path] ? '#6ee7b7' : '#bae6fd', border: '1px solid rgba(148,163,184,.16)', maxWidth: 310, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${imported[f.path] ? '✓ 已导入' : busy === 'import:' + f.path ? '导入中…' : '＋导入'} ${f.name}`))) : h('div', { style: { marginTop: 10, fontSize: 11, color: '#64748b' } }, scanning ? '正在遍历工作区…' : '未发现可导入文本，或当前会话工作区为空。')
       )
     }
+    function WritingMerger({ records, selected, onToggle, onSelectAll, onImport, uploading, info }) {
+      return h('div', { style: { ...css.card, marginBottom: 14, borderColor: 'rgba(251,191,36,.28)', background: 'rgba(69,26,3,.22)' } },
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' } },
+          h('div', null, h('div', { style: { fontSize: 13, fontWeight: 850, color: '#fcd34d' } }, `我的写作语料库 · 本机离线 ${records.length} 份`), h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 4 } }, info || '本机旧插件保持离线独立。这里由你勾选后手动导入到云端；已导入且未变化的记录会跳过，离线修改过的会更新云端副本。')),
+          h('div', { style: { display: 'flex', gap: 6 } }, h('button', { onClick: onSelectAll, style: { ...css.btn, background: 'rgba(251,191,36,.13)', color: '#fcd34d', border: '1px solid rgba(251,191,36,.22)' } }, selected.size === records.length && records.length ? '清空选择' : '全选'), h('button', { disabled: uploading || !selected.size, onClick: onImport, style: { ...css.btn, background: '#fbbf24', color: '#451a03', opacity: uploading || !selected.size ? .45 : 1 } }, uploading ? '同步中…' : `导入所选 ${selected.size} 份`))),
+        records.length ? h('div', { style: { display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', marginTop: 12, maxHeight: 190, overflow: 'auto' } }, records.map((r) => h('label', { key: r.id, style: { display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 11, background: selected.has(r.id) ? 'rgba(251,191,36,.12)' : 'rgba(2,6,23,.35)', border: '1px solid rgba(148,163,184,.13)', cursor: 'pointer' } }, h('input', { type: 'checkbox', checked: selected.has(r.id), onChange: () => onToggle(r.id), style: { marginTop: 2 } }), h('span', { style: { minWidth: 0 } }, h('span', { style: { display: 'block', fontSize: 12, fontWeight: 750, color: '#fef3c7', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title), h('span', { style: { display: 'block', fontSize: 10, color: '#94a3b8', marginTop: 2 } }, `${r.type || '未分类'} · ${String(r.content || '').length} 字 · ${fmtTime(r.updatedAt)}`))))) : h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 10 } }, '尚未检测到旧写作语料库记录。可先在左侧「我的写作语料库」中离线编辑，再回来手动导入。'),
+      )
+    }
     function DropUploader({ onFiles, uploading, info }) {
       const [over, setOver] = useState(false)
       return h('div', { onDragOver: (e) => { e.preventDefault(); if (!over) setOver(true) }, onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }, onDrop: (e) => { e.preventDefault(); setOver(false); if (!uploading) onFiles(Array.from(e.dataTransfer.files || [])) }, style: { ...css.card, marginBottom: 18, borderStyle: 'dashed', borderWidth: 2, borderColor: over ? '#38bdf8' : 'rgba(56,189,248,.32)', background: over ? 'rgba(14,116,144,.3)' : 'rgba(8,47,73,.34)', transition: 'all .15s' } },
@@ -95,7 +103,7 @@ window.__ModuleLoader__.load({
           h('label', { style: { ...css.btn, background: overwriteSafe(over), color: '#061225', display: 'inline-block' } }, uploading ? '请稍候' : '选择文件', h('input', { type: 'file', multiple: true, accept: '.txt,.md,.markdown,.json,.csv,.py,.ts,.tsx,.js,.mjs,.html,.css,.sql,.yml,.yaml,.docx', style: { display: 'none' }, onChange: (e) => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length && !uploading) onFiles(files) } })))
     }
     function overwriteSafe(over) { return over ? '#7dd3fc' : '#38bdf8' }
-    function Body({ snap, reload, error, scanning, scanInfo, uploadDropped }) {
+    function Body({ snap, reload, error, scanning, scanInfo, uploadDropped, writingRecords, writingSelected, toggleWriting, selectAllWriting, importWriting, writingInfo }) {
       const [tab, setTab] = useState('memory'); const [busy, setBusy] = useState(''); const [label, setLabel] = useState(''); const [detail, setDetail] = useState(''); const [localError, setLocalError] = useState('')
       const memories = snap?.memories || []; const plans = (snap?.plans || []); const runs = (snap?.runs || []); const docs = (snap?.corpus || []).filter((d) => d.status === 'active'); const signals = snap?.signals || []
       const counts = useMemo(() => ({ short: memories.filter((m) => m.tier === 'short').length, long: memories.filter((m) => m.tier === 'long').length, foundation: memories.filter((m) => m.tier === 'foundation').length }), [memories])
@@ -108,6 +116,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } }, h('button', { onClick: () => reload(), style: { ...css.btn, background: 'rgba(255,255,255,.07)', color: '#c7d2fe', border: '1px solid rgba(148,163,184,.2)' } }, '同步'), h('button', { onClick: () => { writeSession(null); window.location.reload() }, style: { ...css.btn, background: 'transparent', color: '#94a3b8', border: '1px solid rgba(148,163,184,.18)' } }, '退出'))),
         (error || localError) ? h('div', { style: { background: 'rgba(244,63,94,.14)', border: '1px solid rgba(251,113,133,.3)', borderRadius: 12, padding: '9px 13px', marginBottom: 14, fontSize: 12, color: '#fecdd3' } }, error || localError) : null,
         h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20 } }, tabs.map(([id, name]) => h('button', { key: id, onClick: () => setTab(id), style: { ...css.btn, color: tab === id ? '#061225' : '#94a3b8', background: tab === id ? 'linear-gradient(90deg,#38bdf8,#818cf8)' : 'rgba(255,255,255,.045)' } }, name))),
+        tab === 'corpus' ? h(WritingMerger, { records: writingRecords || [], selected: writingSelected || new Set(), onToggle: toggleWriting, onSelectAll: selectAllWriting, onImport: importWriting, uploading: scanning, info: writingInfo }) : null,
         (tab === 'memory' || tab === 'corpus') ? h(DropUploader, { onFiles: uploadDropped, uploading: scanning, info: scanInfo }) : null,
         tab === 'memory' ? h('div', null,
           h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 } }, h(Stat, { label: '短期经验', value: counts.short, color: '#38bdf8' }), h(Stat, { label: '长期模式', value: counts.long, color: '#a78bfa' }), h(Stat, { label: '底层原则', value: counts.foundation, color: '#fbbf24' }), h(Stat, { label: '自建语料', value: docs.length, color: '#34d399' }), h(Stat, { label: '自主计划', value: plans.length, color: '#f0abfc' })),
@@ -147,6 +156,9 @@ window.__ModuleLoader__.load({
           h('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden' } }, children)))
     }
     const TEXT_EXT = ['.md', '.markdown', '.txt', '.json', '.csv', '.yml', '.yaml', '.py', '.ts', '.tsx', '.js', '.mjs', '.html', '.css', '.sql']
+    const WRITING_KEY = 'dsh.writing-corpus.66fe49a8-060f-4f93-8bd1-d6c6320f476c.v1'
+    function readWritingRecords() { try { const raw = localStorage.getItem(WRITING_KEY); if (!raw) return []; const data = JSON.parse(raw); const list = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : []); return list.filter((r) => r && typeof r.id === 'string' && typeof r.title === 'string' && typeof r.content === 'string') } catch { return [] } }
+    function writingKind(r) { return r.type === '写作规范' ? 'method' : r.type === '公开文献' ? 'excerpt' : r.type === '参考范文' ? 'excerpt' : r.type === '本人样本' ? 'note' : 'note' }
     async function extractDocx(file) {
       const buf = await file.arrayBuffer(); const view = new DataView(buf); const dec = new TextDecoder('utf-8'); let off = 0
       while (off + 30 <= buf.byteLength) {
@@ -170,6 +182,7 @@ window.__ModuleLoader__.load({
     function DafeiyuPanel({ onClose, ctx }) {
       const [session, setSession] = useState(() => readSession()); const [snap, setSnap] = useState(null); const [error, setError] = useState(''); const busy = useRef(false)
       const [localFiles, setLocalFiles] = useState([]); const [scanning, setScanning] = useState(false); const [imported, setImported] = useState({}); const [scanInfo, setScanInfo] = useState('')
+      const [writingRecords, setWritingRecords] = useState([]); const [writingSelected, setWritingSelected] = useState(() => new Set()); const [writingInfo, setWritingInfo] = useState('')
       const reload = async (silent) => { try { const next = await invoke('brain_bootstrap'); setSnap(next); setError('') } catch (e) { if (!silent) setError(`同步失败：${String(e.message || e)}`) } }
       const scanLocal = async () => {
         if (scanning) return; setScanning(true); setScanInfo('')
@@ -208,6 +221,23 @@ window.__ModuleLoader__.load({
         } finally { clearTimeout(timer) }
       }
       useEffect(() => { if (!session) return; void reload(); const t = setInterval(() => void reload(true), 5000); return () => clearInterval(t) }, [session])
+      useEffect(() => { if (!session) return; const refreshLocal = () => { const recs = readWritingRecords(); setWritingRecords(recs); setWritingSelected((old) => new Set(Array.from(old).filter((id) => recs.some((r) => r.id === id)))) }; refreshLocal(); const t = setInterval(refreshLocal, 3000); window.addEventListener('wcorpus:changed', refreshLocal); return () => { clearInterval(t); window.removeEventListener('wcorpus:changed', refreshLocal) } }, [session])
+      const importWriting = async () => {
+        if (scanning || !writingSelected.size) return; setScanning(true); setError(''); let added = 0, updated = 0, skipped = 0; const failed = []
+        try {
+          const latest = await invoke('brain_bootstrap'); const cloud = latest.corpus || []
+          for (const rec of writingRecords.filter((r) => writingSelected.has(r.id))) {
+            try {
+              const sourceKey = 'local-writing-corpus://' + rec.id; const existing = cloud.find((d) => d.source_name === sourceKey); const stamp = String(rec.updatedAt || '')
+              if (existing && existing.metadata && existing.metadata.updatedAt === stamp) { skipped++; continue }
+              const tags = ['我的写作语料库', rec.type || '未分类', rec.usage || '不引用', ...(Array.isArray(rec.genres) ? rec.genres : []), ...(Array.isArray(rec.tags) ? rec.tags : [])].filter(Boolean).slice(0, 16)
+              await invoke('corpus_save', { id: existing ? existing.id : undefined, title: String(rec.title || '未命名').slice(0, 150), kind: writingKind(rec), tags, content: String(rec.content || '').trim().slice(0, 80000) || '（离线记录正文为空）', source_name: sourceKey, metadata: { origin: 'dsh-writing-corpus', localId: rec.id, type: rec.type || '', usage: rec.usage || '', source: rec.source || '', genres: rec.genres || [], tags: rec.tags || [], substance: rec.substance || '', notes: rec.notes || '', updatedAt: stamp } })
+              if (existing) updated++; else added++
+            } catch (e) { failed.push(`${rec.title}：${String(e.message || e)}`) }
+          }
+          await reload(true); setWritingInfo(`本次手动导入：新增 ${added}，更新 ${updated}，未变化跳过 ${skipped}${failed.length ? `，失败 ${failed.length}` : ''}。本机离线原件保持不变。`); if (failed.length) setError(`写作语料库部分失败：${failed.slice(0, 3).join('；')}`)
+        } catch (e) { setError(`导入写作语料库失败：${String(e.message || e)}`) } finally { setScanning(false) }
+      }
       const uploadDropped = async (files) => {
         if (scanning || !files || !files.length) return; setScanning(true); setError(''); let ok = 0; const failed = []
         for (const file of files.slice(0, 40)) {
@@ -220,7 +250,7 @@ window.__ModuleLoader__.load({
       }
       useEffect(() => { if (!session) { setLocalFiles([]); setScanInfo('') } }, [session])
       if (!session) return h(PopupFrame, { onClose }, h(Login, { onDone: () => setSession(readSession()) }))
-      return h(PopupFrame, { onClose }, h(Body, { snap, reload: () => reload(false), error, session, scanning, scanInfo, uploadDropped }))
+      return h(PopupFrame, { onClose }, h(Body, { snap, reload: () => reload(false), error, session, scanning, scanInfo, uploadDropped, writingRecords, writingSelected, writingInfo, importWriting, toggleWriting: (id) => setWritingSelected((old) => { const next = new Set(old); next.has(id) ? next.delete(id) : next.add(id); return next }), selectAllWriting: () => setWritingSelected((old) => old.size === writingRecords.length ? new Set() : new Set(writingRecords.map((r) => r.id))) }))
     }
     function Icon({ size = 18 }) { return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M12 4c-4.8 0-8 3-8 7 0 3.1 1.7 5.2 4 6.3V21l3-2h1c4.8 0 8-3 8-7s-3.2-8-8-8Z' }), h('circle', { cx: 8.5, cy: 11, r: .7, fill: 'currentColor' }), h('path', { d: 'M14 9c1 .8 1 3.2 0 4M17 8c2 1.8 2 4.2 0 6' })) }
     const plugin = { inject: ['slots', 'layout', 'sessions', 'remote', 'remote.workspaceFiles'], apply(ctx) {
