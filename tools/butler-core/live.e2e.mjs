@@ -121,12 +121,14 @@ try {
 
   step = 'persona chat and explicit feedback';
   await ok('corpus_save', { title: '私人译法：法译汉长句三步拆句', kind: 'method', tags: ['法译汉', '长句', '私人判据'], content: '我自己的固定判据：法译汉长句先圈出谓语和主干，再处理从句与分词。遇到长句先切分，不要逐词硬译。' }, owner);
+  const recallMem = await ok('memory_save', { label: '法译汉长句先找谓语主干', detail: '这是我做长句翻译时提醒自己的判据。', type: 'procedure', tier: 'short' }, owner);
   const chatted = await ok('command', { text: '按我的私人译法，法译汉长句的第一步是什么？先别展开。' }, owner);
   assert.equal(/思想主权契约|去机械化准则|背景资料：以下内容/.test(chatted.reply), false, '不得泄露系统提示');
   console.log('REPLY_PREVIEW', chatted.reply.replace(/\s+/g, ' ').slice(0, 360));
   assert.ok(chatted.reply && chatted.reply.length >= 2, '大肥鱼应返回真实思考对话');
   assert.match(chatted.reply, /谓语|主干|三步/, '回答应引用刚上传的私人语料判据');
   snap = await ok('bootstrap', {}, owner);
+  const recalledTrace = snap.memories.find((m) => m.id === recallMem.id); assert.ok(recalledTrace?.last_recalled_at, '被召回的记忆应记录 last_recalled_at 审计时间');
   const lastAssistant = [...snap.messages].reverse().find((m) => m.role === 'assistant');
   assert.ok(lastAssistant?.id);
   const fb = await ok('record_feedback', { verdict: 'too_direct', messageId: lastAssistant.id, excerpt: lastAssistant.content.slice(0, 180) }, owner);

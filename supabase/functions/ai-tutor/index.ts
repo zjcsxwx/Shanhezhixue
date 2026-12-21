@@ -20,6 +20,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { BudgetExceededError, callMeteredModel, MissingModelConfigError, UpstreamModelError } from '../_shared/modelGateway.ts';
 import { buildClassroomPersona, type PromptMemory, type PromptSignal } from '../_shared/dafeiyuPersona.ts';
 import { buildCorpusContext, selectCorpusExcerpts } from '../_shared/corpusRecall.ts';
+import { selectRelevantMemories } from '../_shared/memoryRecall.ts';
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -147,11 +148,13 @@ Deno.serve(async (req: Request) => {
   if (personas.includes('dafeiyu')) {
     const [{ data: settings }, { data: memories }, { data: signals }, { data: corpusDocs }] = await Promise.all([
       admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
-      admin.from('butler_memories').select('type,label,detail,locked,confidence').eq('owner_id', ownerId).order('locked', { ascending: false }).order('updated_at', { ascending: false }).limit(8),
+      admin.from('butler_memories').select('id,type,label,detail,locked,confidence,updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
       admin.from('butler_profile_signals').select('kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).in('kind', ['feedback','friction','format','thinking','value']).order('confirmed', { ascending: false }).order('updated_at', { ascending: false }).limit(8),
       admin.from('butler_corpus_documents').select('id,title,kind,tags,content,status').eq('owner_id', ownerId).eq('status', 'active').order('updated_at', { ascending: false }).limit(120),
     ]);
-    dafeiyuContext = { persona: settings?.persona, goal: settings?.goal?.title, memories: memories ?? [], signals: signals ?? [], corpusContext: buildCorpusContext(selectCorpusExcerpts(`${transcript} ${reqBody.topic ?? ''}`, corpusDocs ?? [], 2)) };
+    const recallQuery = `${transcript} ${reqBody.topic ?? ''}`; const recalledMemory = selectRelevantMemories(recallQuery, memories ?? [], 8);
+    const recalledIds = recalledMemory.map((m: any) => m.id).filter(Boolean); if (recalledIds.length) await admin.from('butler_memories').update({ last_recalled_at: new Date().toISOString() }).eq('owner_id', ownerId).in('id', recalledIds);
+    dafeiyuContext = { persona: settings?.persona, goal: settings?.goal?.title, memories: recalledMemory, signals: signals ?? [], corpusContext: buildCorpusContext(selectCorpusExcerpts(recallQuery, corpusDocs ?? [], 2)) };
   }
 
   try {

@@ -21,6 +21,38 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 记忆按问题相关度召回与调用审计
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+自动强化的错题与偏好记忆已经进入 `butler_memories`，但对话与课堂此前只按更新时间/锁定取最近若干条；记忆库增长后，与当前问题最相关的短期证据可能被最新无关记录挤出上下文，且 `last_recalled_at` 从未更新。
+
+#### 变更内容
+
+- 新增 `_shared/memoryRecall.ts`：复用中文双字/拉丁词切分，标题命中权重 4、正文 1；按相关度 + 锁定权重 .8 + 置信×.2 排序；没有命中的槽位依次用锁定、高置信、近期记忆补足；按 id 去重并限制数量。
+- `butler-core` 学习对话读取最近 120 条候选，按用户原话召回最多 10 条；`ai-tutor` 读取最近 80 条，按课堂转写+主题召回最多 8 条。
+- 实际注入 prompt 的召回集合写入 `last_recalled_at`，只作调用审计，不把“被读取”当成强化证据，不增加强度或次数。
+- `recall.selftest.mjs` 增加相关错题优先、锁定高置信回退、去重与数量上限断言；`live.e2e.mjs` 增加短期判据记忆召回审计。
+
+#### 涉及文件
+
+- `supabase/functions/_shared/memoryRecall.ts`（新增）
+- `supabase/functions/butler-core/index.ts`、`supabase/functions/ai-tutor/index.ts`（均已部署）
+- `tools/butler-core/recall.selftest.mjs`、`live.e2e.mjs`
+
+#### 验证方式
+
+- 全部回归通过，两函数 esbuild 通过。
+- 真实临时用户 E2E：上传语料与一条“法译汉长句先找谓语主干”的短期判据后提问，模型引用《私人译法：法译汉长句三步拆句》回答“先圈出谓语和主干”；bootstrap 核验该记忆 `last_recalled_at` 已写入。临时用户已删除。
+
+#### 回滚方式
+
+恢复两个函数上一版；`last_recalled_at` 为已有列，无需迁移或清理。
+
+---
+
 ### 2026-12-21 计划 tick 并发租约，防止多端重复执行
 
 **提交**：`512cc1c` ｜ **类型**：修复
