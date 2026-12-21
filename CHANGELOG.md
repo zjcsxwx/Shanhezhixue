@@ -21,6 +21,18 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 主人计划真实证据门禁：第一步绑定清偿小测共享任务
+
+**提交**：`待提交` ｜ **类型**：修复
+
+- `butler-core plan_tick` 主人计划分支：已有 in_progress 步骤时先验证证据。若 result_meta.linkedTaskId 指向共享任务，只有该任务 done 且非 manual_completion 才算推进；无绑定任务则须 result_meta.ownerVerified===true。未满足时释放tick租约并返回 awaitingOwner=true、reason，绝不自动将步骤标 done。首次tick仍可把首个pending步骤设为in_progress。
+- 真实调用 study_tasks_sync 把新生成的覆盖清偿小测纳入共享事实源：新任务 `bd3bb01b-0a00-4c5e-a728-820afecbabf0`，类型exam_paper，状态pending，关联真实ready试卷 `fbb6713e-829f-42d7-8672-e3f22034b664`。
+- 将该任务绑定主人计划第一步（result_meta.linkedTaskId + evidencePolicy=real_exam_submission_only）；真实主人计划仍draft、步骤仍pending。只有主人启动并按真实提交评分让任务done，计划tick才可推进该步；手动标记完成不能绕过。
+- 普通主人步骤的UI显式证据确认入口尚未实现，其他无绑定步骤需主人确认，保持证据保守。自主计划步骤尚未逐项绑定；真实定时conductor仍未部署，不宣称全自动双轨已完成。
+- butler-core已打包部署，真实绑定回读确认；本轮未代答、未新增掌握证据、未改分数。
+
+---
+
 ### 2026-12-22 创建真实主人计划与自主助教计划实例（草稿，待主人启动）
 
 **提交**：`待提交` ｜ **类型**：数据进度

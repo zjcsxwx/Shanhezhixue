@@ -901,7 +901,8 @@ if (action === 'bootstrap') {
       plan.updated_at = claimAt;
       // 主人计划同样自动推进，但遇到需要价值排序或路线取舍的分叉时暂停，生成 2–3 个方案交回主人选择。
       if (plan.plan_type === 'owner') {
-        const activeIndex = before.findIndex((x) => x.status === 'in_progress'); const nextIndex = before.findIndex((x, i) => i > activeIndex && x.status === 'pending');
+ const activeIndex = before.findIndex((x) => x.status === 'in_progress'); const nextIndex = before.findIndex((x, i) => i > activeIndex && x.status === 'pending');
+ if (activeIndex >= 0) { const meta: any = current![activeIndex].result_meta ?? {}; let proven = meta.ownerVerified === true; const linkedTaskId = String(meta.linkedTaskId ?? ''); if (linkedTaskId) { const { data: linkedTask } = await admin.from('butler_study_tasks').select('id,status,evidence').eq('id', linkedTaskId).eq('owner_id', ownerId).maybeSingle(); proven = linkedTask?.status === 'done' && linkedTask?.evidence?.manual_completion !== true; } if (!proven) { await admin.from('butler_plans').update({ tick_lock_until: null, tick_lock_token: null }).eq('id', id).eq('owner_id', ownerId).eq('tick_lock_token', lockToken); return json(req, { ok: true, data: { plan, run: null, done: false, awaitingOwner: true, reason: linkedTaskId ? 'linked_task_requires_real_evidence' : 'owner_evidence_confirmation_required', linkedTaskId: linkedTaskId || null } }); } }
         if (activeIndex >= 0 && nextIndex >= 0) {
           const nextItem = before[nextIndex]; let needsChoice = false; let question = ''; let options: { label: string; detail: string }[] = []; let reason = '';
           try {
