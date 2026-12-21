@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({
+﻿window.__ModuleLoader__.load({
   id: 'dsh-dafeiyu-second-brain',
   factory(require) {
     'use strict'
@@ -87,7 +87,15 @@ window.__ModuleLoader__.load({
         files.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 12, maxHeight: 116, overflow: 'auto' } }, files.map((f) => h('button', { key: f.path, disabled: !!busy || imported[f.path], onClick: () => onImport(f), title: `${f.cwd}/${f.path}`, style: { ...css.btn, padding: '6px 10px', fontSize: 11, background: imported[f.path] ? 'rgba(52,211,153,.14)' : 'rgba(15,23,42,.72)', color: imported[f.path] ? '#6ee7b7' : '#bae6fd', border: '1px solid rgba(148,163,184,.16)', maxWidth: 310, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, `${imported[f.path] ? '✓ 已导入' : busy === 'import:' + f.path ? '导入中…' : '＋导入'} ${f.name}`))) : h('div', { style: { marginTop: 10, fontSize: 11, color: '#64748b' } }, scanning ? '正在遍历工作区…' : '未发现可导入文本，或当前会话工作区为空。')
       )
     }
-    function Body({ snap, reload, error, localFiles, scanning, scanInfo, scanLocal, importLocal, imported }) {
+    function DropUploader({ onFiles, uploading, info }) {
+      const [over, setOver] = useState(false)
+      return h('div', { onDragOver: (e) => { e.preventDefault(); if (!over) setOver(true) }, onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }, onDrop: (e) => { e.preventDefault(); setOver(false); if (!uploading) onFiles(Array.from(e.dataTransfer.files || [])) }, style: { ...css.card, marginBottom: 18, borderStyle: 'dashed', borderWidth: 2, borderColor: over ? '#38bdf8' : 'rgba(56,189,248,.32)', background: over ? 'rgba(14,116,144,.3)' : 'rgba(8,47,73,.34)', transition: 'all .15s' } },
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' } },
+          h('div', { style: { display: 'flex', alignItems: 'center', gap: 12 } }, h('div', { style: { width: 42, height: 42, borderRadius: 14, background: 'rgba(56,189,248,.16)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22 } }, '⬆️'), h('div', null, h('div', { style: { fontSize: 13, fontWeight: 850, color: '#7dd3fc' } }, uploading ? '正在解析并上传到私人语料库…' : '拖拽文件到这里，或在线上传语料'), h('div', { style: { fontSize: 11, color: '#94a3b8', marginTop: 4 } }, info || '支持 TXT、Markdown、JSON、CSV、代码文本与 DOCX；可一次拖入多个文件，自动提取正文并同步到网站脑图。')))),
+          h('label', { style: { ...css.btn, background: overwriteSafe(over), color: '#061225', display: 'inline-block' } }, uploading ? '请稍候' : '选择文件', h('input', { type: 'file', multiple: true, accept: '.txt,.md,.markdown,.json,.csv,.py,.ts,.tsx,.js,.mjs,.html,.css,.sql,.yml,.yaml,.docx', style: { display: 'none' }, onChange: (e) => { const files = Array.from(e.target.files || []); e.target.value = ''; if (files.length && !uploading) onFiles(files) } })))
+    }
+    function overwriteSafe(over) { return over ? '#7dd3fc' : '#38bdf8' }
+    function Body({ snap, reload, error, scanning, scanInfo, uploadDropped }) {
       const [tab, setTab] = useState('memory'); const [busy, setBusy] = useState(''); const [label, setLabel] = useState(''); const [detail, setDetail] = useState(''); const [localError, setLocalError] = useState('')
       const memories = snap?.memories || []; const plans = (snap?.plans || []).filter((p) => p.plan_type === 'autonomous'); const runs = (snap?.runs || []); const docs = (snap?.corpus || []).filter((d) => d.status === 'active'); const signals = snap?.signals || []
       const counts = useMemo(() => ({ short: memories.filter((m) => m.tier === 'short').length, long: memories.filter((m) => m.tier === 'long').length, foundation: memories.filter((m) => m.tier === 'foundation').length }), [memories])
@@ -100,7 +108,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } }, h('button', { onClick: () => reload(), style: { ...css.btn, background: 'rgba(255,255,255,.07)', color: '#c7d2fe', border: '1px solid rgba(148,163,184,.2)' } }, '同步'), h('button', { onClick: () => { writeSession(null); window.location.reload() }, style: { ...css.btn, background: 'transparent', color: '#94a3b8', border: '1px solid rgba(148,163,184,.18)' } }, '退出'))),
         (error || localError) ? h('div', { style: { background: 'rgba(244,63,94,.14)', border: '1px solid rgba(251,113,133,.3)', borderRadius: 12, padding: '9px 13px', marginBottom: 14, fontSize: 12, color: '#fecdd3' } }, error || localError) : null,
         h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 20 } }, tabs.map(([id, name]) => h('button', { key: id, onClick: () => setTab(id), style: { ...css.btn, color: tab === id ? '#061225' : '#94a3b8', background: tab === id ? 'linear-gradient(90deg,#38bdf8,#818cf8)' : 'rgba(255,255,255,.045)' } }, name))),
-        (tab === 'memory' || tab === 'corpus') ? h(LocalRadar, { files: localFiles || [], scanning, scanInfo, onScan: scanLocal, onImport: async (f) => { if (busy) return; setLocalError(''); setBusy('import:' + f.path); try { await importLocal(f) } catch (e) { setLocalError(`导入失败：${String(e.message || e)}`) } finally { setBusy('') } }, imported: imported || {}, busy }) : null,
+        (tab === 'memory' || tab === 'corpus') ? h(DropUploader, { onFiles: uploadDropped, uploading: scanning, info: scanInfo }) : null,
         tab === 'memory' ? h('div', null,
           h('div', { style: { display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 } }, h(Stat, { label: '短期经验', value: counts.short, color: '#38bdf8' }), h(Stat, { label: '长期模式', value: counts.long, color: '#a78bfa' }), h(Stat, { label: '底层原则', value: counts.foundation, color: '#fbbf24' }), h(Stat, { label: '自建语料', value: docs.length, color: '#34d399' }), h(Stat, { label: '自主计划', value: plans.length, color: '#f0abfc' })),
           h('div', { style: { display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))' } },
@@ -114,13 +122,51 @@ window.__ModuleLoader__.load({
         tab === 'corpus' ? h('div', null, h('div', { style: { fontSize: 12, color: '#6ee7b7', fontWeight: 800, marginBottom: 10 } }, `在线语料库 · ${docs.length} 份 · 与网站脑图互通`), docs.length === 0 ? h('div', { style: { ...css.card, color: '#94a3b8', fontSize: 12 } }, '还没有语料。在网站「脑图与计划 → 上传语料」添加文本，插件立即可见。') : h('div', { style: { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))' } }, docs.map((d) => h('div', { key: d.id, style: { ...css.card, borderColor: 'rgba(52,211,153,.24)' } }, h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 8 } }, h('b', { style: { fontSize: 14 } }, d.title), h(Pill, { color: '#6ee7b7' }, d.kind || 'note')), h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', margin: '9px 0' } }, (d.tags || []).map((t) => h(Pill, { key: t, color: '#6ee7b7' }, '#' + t))), h('div', { style: { fontSize: 12, color: '#cbd5e1', whiteSpace: 'pre-wrap', lineHeight: 1.8, maxHeight: 180, overflow: 'auto' } }, d.content), h('div', { style: { fontSize: 10, color: '#64748b', marginTop: 8 } }, `${String(d.content || '').length} 字 · 更新 ${fmtTime(d.updated_at)}`))))) : null,
       ))
     }
+    let autoBusy = false
+    async function backgroundAutoTick() {
+      if (autoBusy || document.visibilityState !== 'visible' || !readSession()) return
+      autoBusy = true
+      try {
+        const current = await invoke('brain_bootstrap')
+        const active = (current.plans || []).find((p) => p.plan_type === 'autonomous' && p.status === 'active')
+        if (active) await invoke('plan_tick', { id: active.id })
+      } catch { /* 网络断开时下一轮重试；不弹窗打断 DSH 当前任务 */ } finally { autoBusy = false }
+    }
     function PopupFrame({ children, onClose }) {
-      return h('div', { style: { position: 'fixed', inset: 0, zIndex: 2147483000, background: 'rgba(2,6,23,.64)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }, onMouseDown: (e) => { if (e.target === e.currentTarget) onClose() } },
-        h('div', { style: { position: 'relative', width: 'min(1220px,96vw)', height: 'min(900px,93vh)', borderRadius: 26, overflow: 'hidden', border: '1px solid rgba(129,140,248,.32)', boxShadow: '0 36px 100px -20px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.04)', background: '#07101f' } },
-          children,
-          h('button', { onClick: onClose, title: '关闭大肥鱼，不结束当前会话', style: { position: 'absolute', top: 14, right: 14, zIndex: 10, width: 34, height: 34, borderRadius: 12, border: '1px solid rgba(148,163,184,.26)', background: 'rgba(15,23,42,.88)', color: '#cbd5e1', fontSize: 20, lineHeight: '30px', cursor: 'pointer' } }, '×')))
+      const [pos, setPos] = useState(() => { try { const v = JSON.parse(localStorage.getItem('dsh.dafeiyu.window.v1') || 'null'); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) return v } catch {} return { x: Math.max(24, window.innerWidth - 1090), y: 72 } })
+      const drag = useRef(null)
+      const down = (e) => { if (e.button !== undefined && e.button !== 0) return; drag.current = { sx: e.clientX, sy: e.clientY, x: pos.x, y: pos.y }; try { e.currentTarget.setPointerCapture(e.pointerId) } catch {} }
+      const move = (e) => { if (!drag.current) return; const x = Math.max(-860, Math.min(window.innerWidth - 280, drag.current.x + e.clientX - drag.current.sx)); const y = Math.max(0, Math.min(window.innerHeight - 72, drag.current.y + e.clientY - drag.current.sy)); setPos({ x, y }) }
+      const up = () => { if (!drag.current) return; drag.current = null; try { localStorage.setItem('dsh.dafeiyu.window.v1', JSON.stringify(pos)) } catch {} }
+      const width = Math.min(1080, Math.max(680, window.innerWidth - 60)); const height = Math.min(800, Math.max(520, window.innerHeight - 96))
+      return h('div', { style: { position: 'fixed', inset: 0, zIndex: 2147483000, pointerEvents: 'none' } },
+        h('div', { style: { position: 'absolute', left: pos.x, top: pos.y, width, height, pointerEvents: 'auto', display: 'flex', flexDirection: 'column', borderRadius: 22, overflow: 'hidden', border: '1px solid rgba(129,140,248,.38)', boxShadow: '0 28px 80px -18px rgba(0,0,0,.78), 0 0 0 1px rgba(255,255,255,.04)', background: '#07101f', resize: 'both' } },
+          h('div', { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, title: '按住拖动窗口', style: { height: 38, flexShrink: 0, cursor: 'move', userSelect: 'none', touchAction: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px 0 16px', background: 'linear-gradient(90deg,#0f172a,#1e1b4b 60%,#172554)', borderBottom: '1px solid rgba(148,163,184,.16)' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 9, fontSize: 11, fontWeight: 800, color: '#c7d2fe', letterSpacing: .5 } }, h('span', { style: { display: 'inline-flex', gap: 5 } }, [['#fb7185'], ['#fbbf24'], ['#34d399']].map(([c], i) => h('span', { key: i, style: { width: 7, height: 7, borderRadius: 9, background: c } }))), '大肥鱼 · 第二大脑 · 可拖动窗口'),
+            h('button', { onPointerDown: (e) => e.stopPropagation(), onClick: onClose, title: '关闭窗口，不结束当前会话', style: { width: 28, height: 26, borderRadius: 8, border: '1px solid rgba(148,163,184,.26)', background: 'rgba(15,23,42,.72)', color: '#e2e8f0', fontSize: 18, lineHeight: '22px', cursor: 'pointer' } }, '×')),
+          h('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden' } }, children)))
     }
     const TEXT_EXT = ['.md', '.markdown', '.txt', '.json', '.csv', '.yml', '.yaml', '.py', '.ts', '.tsx', '.js', '.mjs', '.html', '.css', '.sql']
+    async function extractDocx(file) {
+      const buf = await file.arrayBuffer(); const view = new DataView(buf); const dec = new TextDecoder('utf-8'); let off = 0
+      while (off + 30 <= buf.byteLength) {
+        if (view.getUint32(off, true) !== 0x04034b50) { off++; continue }
+        const method = view.getUint16(off + 8, true), size = view.getUint32(off + 18, true), nameLen = view.getUint16(off + 26, true), extra = view.getUint16(off + 28, true), start = off + 30 + nameLen + extra
+        const name = dec.decode(new Uint8Array(buf, off + 30, nameLen)); if (name === 'word/document.xml') {
+          const data = new Uint8Array(buf, start, size)
+          let xmlBytes
+          if (method === 0) xmlBytes = data
+          else if (method === 8) { if (typeof DecompressionStream === 'undefined') throw new Error('当前渲染器不支持 DOCX 解压'); const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')); xmlBytes = new Uint8Array(await new Response(stream).arrayBuffer()) }
+          else throw new Error('不支持的 DOCX 压缩格式')
+          const xml = new DOMParser().parseFromString(new TextDecoder('utf-8').decode(xmlBytes), 'application/xml'); const nodes = Array.from(xml.getElementsByTagName('w:p')); const out = []
+          for (const p of nodes) { const t = Array.from(p.getElementsByTagName('w:t')).map((x) => x.textContent || '').join(''); if (t.trim()) out.push(t.trim()) }
+          return out.join('\n')
+        }
+        off = start + size
+      }
+      throw new Error('DOCX 中没有找到正文 word/document.xml')
+    }
+    async function fileToCorpusText(file) { const name = String(file.name || ''); const ext = (name.match(/\.[^.]+$/) || [''])[0].toLowerCase(); if (ext === '.docx') return { ext, text: await extractDocx(file) }; if (!TEXT_EXT.includes(ext)) throw new Error(`暂不支持 ${ext || '无扩展名'} 文件`); if (file.size > 4 * 1024 * 1024) throw new Error('单个文本文件请控制在 4MB 内'); return { ext, text: await file.text() } }
     function DafeiyuPanel({ onClose, ctx }) {
       const [session, setSession] = useState(() => readSession()); const [snap, setSnap] = useState(null); const [error, setError] = useState(''); const busy = useRef(false)
       const [localFiles, setLocalFiles] = useState([]); const [scanning, setScanning] = useState(false); const [imported, setImported] = useState({}); const [scanInfo, setScanInfo] = useState('')
@@ -162,16 +208,26 @@ window.__ModuleLoader__.load({
         } finally { clearTimeout(timer) }
       }
       useEffect(() => { if (!session) return; void reload(); const t = setInterval(() => void reload(true), 5000); return () => clearInterval(t) }, [session])
-      useEffect(() => { if (session) setTimeout(() => void scanLocal(), 500); else setLocalFiles([]) }, [session])
-      useEffect(() => { if (!session) return; const t = setInterval(async () => { if (busy.current || document.visibilityState !== 'visible' || !snap) return; const p = (snap.plans || []).find((x) => x.plan_type === 'autonomous' && x.status === 'active'); if (!p) return; busy.current = true; try { await invoke('plan_tick', { id: p.id }); await reload(true) } catch {} finally { busy.current = false } }, 6500); return () => clearInterval(t) }, [session, snap])
+      const uploadDropped = async (files) => {
+        if (scanning || !files || !files.length) return; setScanning(true); setError(''); let ok = 0; const failed = []
+        for (const file of files.slice(0, 40)) {
+          try {
+            const { ext, text } = await fileToCorpusText(file); if (!text.trim()) throw new Error('未提取到正文')
+            await invoke('corpus_save', { title: String(file.name || '未命名').replace(/\.[^.]+$/, '').slice(0, 150), kind: ext === '.docx' || ext === '.md' || ext === '.txt' ? 'note' : 'excerpt', tags: ['拖拽上传', ext.replace('.', '') || 'text'], content: text.trim().slice(0, 80000), source_name: file.name || '' }); ok++
+          } catch (e) { failed.push(`${file.name}：${String(e.message || e)}`) }
+        }
+        await reload(true); setScanInfo(`本次导入 ${ok} 份语料${failed.length ? `，${failed.length} 份未导入` : ''}；已同步到网站脑图。`); if (failed.length) setError(`部分文件未导入：${failed.slice(0, 3).join('；')}`); setScanning(false)
+      }
+      useEffect(() => { if (!session) { setLocalFiles([]); setScanInfo('') } }, [session])
       if (!session) return h(PopupFrame, { onClose }, h(Login, { onDone: () => setSession(readSession()) }))
-      return h(PopupFrame, { onClose }, h(Body, { snap, reload: () => reload(false), error, session, localFiles, scanning, scanInfo, scanLocal, importLocal, imported }))
+      return h(PopupFrame, { onClose }, h(Body, { snap, reload: () => reload(false), error, session, scanning, scanInfo, uploadDropped }))
     }
     function Icon({ size = 18 }) { return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }, h('path', { d: 'M12 4c-4.8 0-8 3-8 7 0 3.1 1.7 5.2 4 6.3V21l3-2h1c4.8 0 8-3 8-7s-3.2-8-8-8Z' }), h('circle', { cx: 8.5, cy: 11, r: .7, fill: 'currentColor' }), h('path', { d: 'M14 9c1 .8 1 3.2 0 4M17 8c2 1.8 2 4.2 0 6' })) }
     const plugin = { inject: ['slots', 'layout', 'sessions', 'remote', 'remote.workspaceFiles'], apply(ctx) {
       function Shell() { return h(DafeiyuPanel, { ctx, onClose: () => { try { ctx.layout.selectPanel(null) } catch {} } }) }
       ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({ name: 'sidebar.panellist', id: PANEL_ID, order: 2, label: () => '大肥鱼' }, Icon))
       ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: PANEL_ID }, Shell))
+      ctx.effect(() => { const t = setInterval(() => void backgroundAutoTick(), 6500); return () => clearInterval(t) }, 'dafeiyu: background autonomous plan ticker')
       ctx.effect(() => () => { try { const info = ctx.layout && ctx.layout.panelInfo && ctx.layout.panelInfo.getSnapshot(); if (info && info.activePanelId === PANEL_ID) ctx.layout.selectPanel(null) } catch {} }, 'dafeiyu: release modal selection')
     } }
     return plugin

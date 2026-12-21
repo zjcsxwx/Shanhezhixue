@@ -21,6 +21,39 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 大肥鱼浮动窗口、拖拽上传语料与后台自主计划推进
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+用户选择账号直连（一 A）与 DSH 后台自主推进（二 A）；反馈居中弹窗仍遮挡 DSH，要求窗口可移动，并把工作区扫描改为拖拽上传。同时点名上传本机 DSH 核心规则、提示词、语料画像与 26 个个人档案文件。
+
+#### 变更内容
+
+- DSH 插件改为非模态浮动窗口：移除全屏遮罩与背景模糊，仅窗口本身接收指针事件；顶部标题条拖动移动，位置写入本机 localStorage，越界受限确保仍可抓回；× 关闭不结束会话。
+- 移除工作区扫描 UI 与自动扫描；记忆页、语料库顶部改为多文件拖拽/选择上传。支持 TXT、Markdown、JSON、CSV、YAML、Python、TS/TSX/JS、HTML、CSS、SQL 与 DOCX。DOCX 在浏览器端解析 ZIP 本地头并用 `DecompressionStream('deflate-raw')` 解压 `word/document.xml`，提取所有段落（含文本框）后写入私人云端语料库。
+- 自主计划 tick 提升到客户端插件全局 `ctx.effect` 定时器，每 6.5 秒后台调用 `brain_bootstrap`→`plan_tick`；关闭浮窗后仍运行，DSH 退出即停止。面板不再重复 tick，避免双倍推进。
+- 新增 `tools/corpus-import/import_local_corpus.py`、`upload-dumped.mjs`：提取 DOCX 全部 `w:t` 段落与 TXT，Node HTTPS 上传到私人 `butler_corpus_documents`，临时交换文件用后删除，不输出正文。
+- 已向真实主人私人语料库导入 31 份：26 份个人成长档案（111565 字）＋ DSH 核心规则 AGENTS、写作倾向与偏好、文风画像、全局写作人设旧提示词、项目协作规则（5 份，15432 字）。全部 active。
+
+#### 涉及文件
+
+- `dsh-plugin/dafeiyu-second-brain/client.js`、`README.md`
+- `tools/corpus-import/import_local_corpus.py`、`upload-dumped.mjs`（新增）
+- 线上数据库 `butler_corpus_documents` 真实主人语料记录；本机插件副本已覆盖安装
+
+#### 验证方式
+
+- 插件客户端 `node --check` 通过；安装副本公开配置注入完成并含浮动窗口、拖拽解析、后台 tick 代码。需完整重启 DSH 后观察。
+- 只读汇总：真实主人 active 语料 31 条，其中个人成长档案 26 份 111565 字，规则/提示词/画像/项目规则 5 份 15432 字。部分 DOCX 正文本身只有几十字或主要为图片，提取文本相应很短；未进行 OCR。
+
+#### 回滚方式
+
+插件恢复上一提交并重新安装；已导入语料可逐条软归档；后台 tick 可暂停所有自主计划或移除全局 effect。
+
+---
+
 ### 2026-12-21 DSH 大肥鱼改为可关闭弹窗并扫描导入全部工作区文本
 
 **提交**：`c279a88` ｜ **类型**：新增
