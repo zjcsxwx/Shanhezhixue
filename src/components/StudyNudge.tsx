@@ -7,7 +7,7 @@ function snoozedNow(): boolean { try { const raw = localStorage.getItem(SNOOZE_K
 
 export default function StudyNudge({ cloudMode, onOpen }: { cloudMode: boolean; onOpen: (task: StudyTask) => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof syncStudyTasksCloud>> | null>(null); const [hidden, setHidden] = useState(false); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!cloudMode) return; let alive = true; syncStudyTasksCloud().then((d) => { if (alive) setData(d); }).catch(() => {}); return () => { alive = false; }; }, [cloudMode]);
+  useEffect(() => { if (!cloudMode) return; let alive = true; const refresh = () => { syncStudyTasksCloud().then((d) => { if (alive) setData(d); }).catch(() => {}); }; refresh(); const timer = window.setInterval(refresh, 60_000); const changed = () => { setHidden(false); refresh(); }; window.addEventListener('dafeiyu:study-task-changed', changed); return () => { alive = false; window.clearInterval(timer); window.removeEventListener('dafeiyu:study-task-changed', changed); }; }, [cloudMode]);
   if (!cloudMode || !data || hidden || data.nudge.pending === 0 || snoozedNow()) return null;
   const n = data.nudge; const snooze = (mode: '30' | 'day') => { try { if (mode === 'day') localStorage.setItem(SNOOZE_KEY, JSON.stringify({ mode: 'day', day: new Date().toISOString().slice(0, 10) })); else localStorage.setItem(SNOOZE_KEY, JSON.stringify({ mode: 'time', until: Date.now() + 30 * 60_000 })); } catch {} setHidden(true); };
   const start = async (task: StudyTask) => { setBusy(true); try { await updateStudyTaskCloud({ id: task.id, op: 'start' }); } catch {} setBusy(false); setHidden(true); onOpen(task); };

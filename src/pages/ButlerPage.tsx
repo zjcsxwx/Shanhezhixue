@@ -11,7 +11,8 @@ import BrainWorkspace from '../components/BrainWorkspace';
 import StudyNudge from '../components/StudyNudge';
 import BiliAutopilotPanel from '../components/BiliAutopilotPanel';
 import ExamStudio from '../components/ExamStudio';
-import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, requestResourcePublishCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
+import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, requestResourcePublishCloud, resourceStatusCloud, submitPracticeCloud, syncStudyTasksCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
+import { brainBootstrapCloud, planTickCloud } from '../api/brainCloud';
 import {
   addEvent, formatClock, formatTokens, generateDailyBundle, handleButlerCommand, newId,
   resolveApproval, submitPractice, updateMemory,
@@ -107,6 +108,25 @@ export default function ButlerPage() {
   const [newMemory, setNewMemory] = useState('');
   const [capDraft, setCapDraft] = useState(String(state.budget.dailyCap));
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  // 页面打开期间的轻量 conductor：刷新共享任务并推进已由主人启动的计划。关闭页面不假设仍在运行。
+  useEffect(() => {
+    if (!cloudMode) return; let stopped = false; let running = false;
+    const conduct = async () => {
+      if (running || stopped) return; running = true;
+      try {
+        await syncStudyTasksCloud();
+        const snapshot = await brainBootstrapCloud();
+        for (const plan of snapshot.plans.filter((p) => p.status === 'active')) {
+          if (stopped) break;
+          try { await planTickCloud(plan.id); } catch (e) { if (!(e instanceof Error && e.message.includes('plan_tick_busy'))) console.error('[page-conductor] plan tick failed', e instanceof Error ? e.message : 'unknown'); }
+        }
+      } catch (e) { console.error('[page-conductor] sync failed', e instanceof Error ? e.message : 'unknown'); } finally { running = false; }
+    };
+    void conduct(); const timer = window.setInterval(() => { void conduct(); }, 90_000);
+    const refresh = () => { void conduct(); }; window.addEventListener('dafeiyu:study-task-changed', refresh);
+    return () => { stopped = true; window.clearInterval(timer); window.removeEventListener('dafeiyu:study-task-changed', refresh); };
+  }, [cloudMode]);
 
   useEffect(() => {
     try {

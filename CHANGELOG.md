@@ -21,6 +21,17 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 页面打开期间的实时 conductor：任务刷新、提交后唤醒、活跃计划自动tick
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- ButlerPage 在云端主人打开期间启动轻量 conductor：进入立即运行，每90秒串行执行 `syncStudyTasksCloud`→`brainBootstrapCloud`→仅对 `status=active` 的计划调用 planTickCloud；单个tick busy/异常不阻塞其他计划；组件卸载清理定时器并阻止后续tick。
+- 多标签/并发由现有30秒tick租约保护；主人计划仍受真实证据门禁保护（无证据返回awaitingOwner，不标done）；自主检索步骤仍受规则总暂停/搜索开关保护。草稿与暂停计划绝不自动推进。
+- StudyNudge 每60秒刷新共享任务；监听 `dafeiyu:study-task-changed` 即时刷新并重新检查弹窗；ExamStudio 真实提交后同步任务并广播该事件，使劝学与计划状态及时更新。手动查看/计时不广播完成。
+- tsc 0错误、Vite生产构建通过。当前两条真实计划均draft，因此页面conductor不会对它们调用模型或外发；页面关闭后的后台定时运行仍未部署，不宣称常驻后台。
+
+---
+
 ### 2026-12-22 自主计划检索步骤服从规则总暂停与搜索开关
 
 **提交**：`a3b9f32` ｜ **类型**：修复
