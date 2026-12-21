@@ -573,6 +573,12 @@ if (action === 'study_task_update') {
   await addEvent(admin, ownerId, { kind: 'plan', title: `学习任务更新：${old.title}`, detail: `操作 ${op}；${op === 'complete' ? '主人手动确认，仅完成计划，不计为掌握证据。' : op === 'start' ? '开始学习，进度证据仍待真实提交。' : op === 'snooze' ? '已延后提醒。' : op === 'skip' ? '已跳过。' : '已重新打开。'}` });
   return json(req, { ok: true, data: updated });
 }
+if (action === 'resource_request_publish') {
+  const resourceId = String(body.resourceId ?? ''); const { data: res } = await admin.from('butler_resources').select('id,title,format,verification_status,is_public,transcript_chars,transcript_coverage').eq('id', resourceId).eq('owner_id', ownerId).maybeSingle(); if (!res) return json(req, { ok: false, error: 'resource_not_found' }, 404);
+  if (res.format === 'video' && res.verification_status !== 'verified') return json(req, { ok: false, error: 'video_not_fulltext_verified' }, 409); if (res.is_public) return json(req, { ok: true, data: { alreadyPublic: true, resourceId } });
+  const { data: existing } = await admin.from('butler_pending_approvals').select('id,kind,status,payload').eq('owner_id', ownerId).eq('kind', 'publish').eq('status', 'pending').contains('payload', { resourceId }).maybeSingle(); if (existing) return json(req, { ok: true, data: existing });
+  const { data: approval, error } = await admin.from('butler_pending_approvals').insert({ owner_id: ownerId, kind: 'publish', title: `公开学习资源卡：${res.title.slice(0, 80)}`, description: `将该已核验正文的视频摘要卡公开到知识大厅。只公开摘要、要点与来源链接，不公开字幕全文、私有笔记或画像。`, payload: { resourceId, title: res.title, transcriptChars: res.transcript_chars, coverage: res.transcript_coverage }, status: 'pending', expires_at: new Date(Date.now() + 24 * 3600_000).toISOString() }).select('id,kind,title,description,payload,status,created_at,expires_at').single(); if (error) throw new Error(error.message); return json(req, { ok: true, data: approval });
+}
 if (action === 'bootstrap') {
       const settings = await ensureSettings(ownerId, admin);
       const budget = await budgetSnapshot(admin, ownerId);

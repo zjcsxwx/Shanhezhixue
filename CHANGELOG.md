@@ -21,6 +21,17 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 已核验视频的主人可选公开流程
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- `butler-core resource_request_publish`：本人已核验视频可在资源详情点击「申请公开到知识大厅（需确认）」；只创建24小时有效的 publish 待批项，不直接公开；未 verified 视频返回409，已公开幂等返回，已有待批不重复创建。批准后沿用现有 decideApproval 将 `is_public=true`，DB CHECK仍保证未核验不能公开。
+- 公开内容仅标题、基于完整字幕的摘要、要点与来源链接，不公开转写全文/私有笔记/画像。当前两条 verified 视频保持私有，未代替主人发起或批准申请。
+- 前端资源映射加入 verificationStatus/transcriptChars/transcriptCoverage/isPublic；详情仅对 verified 且未公开的视频显示申请按钮，并显示已公开徽标。
+- tsc 0 错误、butler-core打包部署通过。
+
+---
+
 ### 2026-12-22 教材覆盖清偿小测：逐页检查题可真实作答，提交后回写逐页掌握
 
 **提交**：`db65c89` ｜ **类型**：新增

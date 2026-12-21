@@ -26,6 +26,7 @@ export function mapCloudSnapshot(raw: any, fallback: ButlerState): ButlerState {
     reason: str(r.reason), status: ['new','saved','done'].includes(r.status) ? r.status : 'new', searchKeyword: str(r.search_keyword, '法语笔译'),
     demo: Boolean(r.demo), addedAt: str(r.added_at, new Date().toISOString()), estimatedTokens: 0,
     bvid: r.bvid ? String(r.bvid) : undefined, sourceUrl: r.source_url ? String(r.source_url) : undefined, embedUrl: r.embed_url ? String(r.embed_url) : undefined,
+    verificationStatus: r.verification_status ? String(r.verification_status) : undefined, transcriptChars: num(r.transcript_chars ?? 0), transcriptCoverage: num(r.transcript_coverage ?? 0), isPublic: Boolean(r.is_public),
   }));
   const events: ButlerEvent[] = rawEvents.map((e: any) => ({
     id: String(e.id), at: str(e.created_at, new Date().toISOString()), kind: KINDS.includes(e.kind) ? e.kind : 'system',

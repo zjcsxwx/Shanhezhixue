@@ -50,7 +50,11 @@ export interface ButlerResource {
   estimatedTokens: number;
   bvid?: string;
   sourceUrl?: string;
-  embedUrl?: string;
+embedUrl?: string;
+verificationStatus?: string;
+transcriptChars?: number;
+transcriptCoverage?: number;
+isPublic?: boolean;
 }
 
 export type ButlerEventKind =

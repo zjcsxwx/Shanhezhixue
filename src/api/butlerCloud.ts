@@ -71,6 +71,7 @@ export interface StudyTask { id: string; title: string; task_kind: string; linke
 export async function syncStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge: { pending: number; due: number; today: number; minutes: number; top: StudyTask[] }; syncedAt: string; rule: string }> { return invoke('study_tasks_sync', {}); }
 export async function listStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge: { pending: number; due: number; today: number; minutes: number; top: StudyTask[] }; syncedAt: string; rule: string }> { return invoke('study_tasks_list', {}); }
 export async function updateStudyTaskCloud(input: { id: string; op: 'start'|'snooze'|'complete'|'skip'|'reopen'; minutes?: number; note?: string }): Promise<StudyTask> { return invoke('study_task_update', input); }
+export async function requestResourcePublishCloud(resourceId: string): Promise<{ id?: string; alreadyPublic?: boolean }> { return invoke('resource_request_publish', { resourceId }); }
 
 export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
   return invoke('node_register', { name, appVersion: 'web-0.1.0' });
