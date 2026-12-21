@@ -23,7 +23,7 @@
 
 ### 2026-12-22 历史反馈自动重算；生成10分钟考前速记与逐题映射的必练原题
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`1ec87f1` ｜ **类型**：新增
 
 - 新迁移 `20261222000600_exam_memory_pack.sql`：`butler_exam_memory_packs` 保存 owner 的10分钟速记包 payload、生成/更新时间，RLS本人只读。
 - `exam-core rebuildMemoryPack`：每次 `exam_bootstrap` 自动从真实已提交试卷与历史每日小练失分重算（幂等、不调用模型、不改历史分数）；已提交试卷写回 analysis.learning_cards，历史每日小练评分写回 feedback.learningCard。旧反馈缺失卡时用原题/错因/参考量规生成通俗卡，每日小练旧缺具体 weakPoint 时根据真实 module 归为法译汉表达、汉译法表达、译文赏析等具体主题。
