@@ -21,6 +21,25 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 还债批次持续运行至内容覆盖57%；B站自动化规则、审计与门禁纯逻辑
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 教材还债
+
+- 后台批次继续运行且每页持久化。只读快照：云端 prepared行103，与已有真实测试证据重叠后账本已覆盖待测103、未覆盖89；已测掌握7、待巩固6、真实测试覆盖13页(6%)，内容覆盖率57%。后台进程尚在继续，本数字为中途已落库结果，不是最终批次统计；不能宣称还清。
+
+#### B站自动化规则与审计
+
+- 新迁移 `20261222000400_bili_automation.sql` 已应用：
+  - `butler_bili_automation_rules`：各动作独立开关、总暂停默认true、收藏夹、私信允许名单、评论风格、每小时评论上限、每日私信上限；RLS本人只读。
+  - `butler_social_actions`：search/transcribe/summarize/favorite_add/comment_post/dm_send 动作审计、目标、幂等键、内容哈希、queued/sent/failed/skipped/deduplicated/blocked、外部id、错误与时间；唯一(owner,action,idempotency_key)。Cookie不落库。
+- 新纯模块 `autonomous-policy.mjs`：`preflightAction` 检查总暂停、动作开关、私信allowlist、收藏夹配置、小时/日配额、已发送幂等；`idempotencyKey`稳定哈希；`commentDraft`只从已核验资源的标题/takeaways生成有帮助纯文本评论。
+- `autonomous.selftest.mjs` 扩展规则测试：暂停阻断、未授权私信接收者阻断、重复评论去重、每日私信限额、草稿≤600且基于正文总结要点。
+- 尚未接入节点 job 白名单/执行器/控制面板，也未进行任何真实评论、私信、收藏写入；规则默认暂停，不会因表存在自动发消息。
+
+---
+
 ### 2026-12-22 教材内容覆盖升至50%；B站自主写客户端与风控fixture
 
 **提交**：`f5d35d2` ｜ **类型**：新增

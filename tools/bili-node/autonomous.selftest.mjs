@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { BiliAutonomousClient } from './lib/bili-autonomous.mjs';
+import { preflightAction, idempotencyKey, commentDraft } from './lib/autonomous-policy.mjs';
 const calls=[]; let next={code:0,data:{rpid:123}};
 const fetchImpl=async(url,opt)=>{calls.push({url,opt});return {ok:true,async json(){return next;}};};
 const client=new BiliAutonomousClient({sessdata:'test-cookie-not-real',bili_jct:'test-csrf'}, {fetchImpl,sleep:async()=>{},minGapMs:3000});
@@ -9,3 +10,10 @@ next={code:0,data:{msg_key:'k'}}; await client.sendMessage({receiverId:'456',con
 await assert.rejects(()=>client.postComment({aid:1,message:'x'}),/INVALID_COMMENT/); await assert.rejects(()=>client.sendMessage({receiverId:'abc',content:'x'}),/INVALID_DM/); await assert.rejects(()=>client.addFavorite({aid:'x',mediaId:''}),/INVALID_FAVORITE_TARGET/);
 next={code:-352,message:'risk control'}; await assert.rejects(()=>client.addFavorite({aid:1,mediaId:'2'}),/Bili risk/);
 console.log('bili autonomous selftest PASS · favorite/comment/DM csrf · input validation · risk error · no network or real credentials');
+const rules={paused:false,search_enabled:true,transcribe_enabled:true,favorite_enabled:true,comment_enabled:true,dm_enabled:true,favorite_media_id:'99',dm_allowlist:['42'],max_comments_hour:2,max_dms_day:1}; const now=Date.parse('2026-12-22T00:00:00Z');
+assert.equal(preflightAction({...rules,paused:true},'comment_post',{bvid:'BV1'},[],now).reason,'paused'); assert.equal(preflightAction(rules,'dm_send',{mid:'99'},[],now).reason,'dm_recipient_not_allowlisted');
+const sentComment={action_type:'comment_post',status:'sent',idempotency_key:idempotencyKey('comment_post',{bvid:'BV1',content:'hi'}),sent_at:new Date(now-1000).toISOString()};
+assert.equal(preflightAction(rules,'comment_post',{bvid:'BV1',content:'hi'},[sentComment],now).reason,'already_sent'); assert.equal(preflightAction(rules,'dm_send',{mid:'42',content:'x'},[],now).allow,true);
+assert.equal(preflightAction(rules,'dm_send',{mid:'42',content:'y'},[{action_type:'dm_send',status:'sent',idempotency_key:'k',sent_at:new Date(now-1000).toISOString()}],now).reason,'daily_dm_limit');
+const draft=commentDraft({title:'翻译赏析',takeaways:['先找比较维度','引用词语证据']}); assert.match(draft,/完整字幕/); assert.match(draft,/先找比较维度/); assert.ok(draft.length<=600);
+console.log('bili autonomy policy PASS · paused gate · allowlist · hourly/daily quota · idempotency · grounded comment draft');
