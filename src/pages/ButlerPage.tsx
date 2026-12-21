@@ -438,6 +438,7 @@ return (
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <button onClick={() => { setTab('practice'); window.setTimeout(() => document.getElementById('exam-workspace-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250); }} className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 px-3.5 py-2.5 text-xs md:text-sm font-black text-deepBlue shadow-md ring-2 ring-amber-200 transition hover:-translate-y-0.5 hover:shadow-lg"><Sparkles className="h-4 w-4" />备考工作台<span className="hidden sm:inline text-[10px] font-extrabold opacity-70">· 10分钟考前速记</span></button>
             <span className={`hidden sm:flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full ${state.paused ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${state.paused ? 'bg-amber-500' : 'bg-emerald-500'}`} />
               {state.paused ? '自动任务已暂停' : '自动任务运行中'}
@@ -495,7 +496,9 @@ return (
                   </p>
                   <div className="flex flex-wrap gap-2 mt-4">
                     <button onClick={() => void refreshBundle()} disabled={state.paused} className="flex items-center gap-2 bg-white text-deepBlue font-bold text-sm px-4 py-2.5 rounded-xl shadow-soft hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:translate-y-0"><RefreshCw className="w-4 h-4" />重新整理学习包</button>
-                    <button onClick={() => setTab('practice')} className="flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-white/25 transition-all"><ListChecks className="w-4 h-4" />开始今日小练</button>
+            <button onClick={() => { setTab('practice'); window.setTimeout(() => document.getElementById('exam-workspace-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250); }} className="flex items-center gap-2 bg-amber-300 text-deepBlue font-black text-sm px-4 py-2.5 rounded-xl shadow-soft hover:-translate-y-0.5 transition-all"><Sparkles className="w-4 h-4" />打开备考工作台</button>
+            <button onClick={() => { setTab('practice'); window.setTimeout(() => document.getElementById('exam-memory-sprint')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); }} className="flex items-center gap-2 bg-violet-500 hover:bg-violet-400 text-white font-black text-sm px-4 py-2.5 rounded-xl shadow-soft transition-all"><Clock className="w-4 h-4" />10分钟考前速记</button>
+            <button onClick={() => { setTab('practice'); window.setTimeout(() => document.getElementById('daily-practice-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250); }} className="flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-white/25 transition-all"><ListChecks className="w-4 h-4" />开始今日小练</button>
                     <button onClick={() => setTab('chat')} className="flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white font-bold text-sm px-4 py-2.5 rounded-xl border border-white/25 transition-all"><MessageCircle className="w-4 h-4" />对管家下指令</button>
                   </div>
                 </div>
@@ -606,7 +609,7 @@ return (
           {tab === 'resources' && cloudMode && <div className="max-w-[1200px] mx-auto px-4"><BiliAutopilotPanel /></div>}
 
           {tab === 'practice' && (
-            <div className="animate-fade-in max-w-4xl">
+          <div id="daily-practice-top" className="animate-fade-in max-w-4xl scroll-mt-24">
               <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-2xl font-extrabold tracking-tight">练习与试卷</h2><p className="text-sm text-textLight mt-1">每日小练与教材整卷共用同一套云端评分、薄弱信号和自动记忆强化。</p></div><button onClick={() => document.getElementById('exam-paper-lab')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-md hover:from-indigo-500 hover:to-violet-500">一键进入 EXAM PAPER LAB · 教材驱动测评 <span aria-hidden>↓</span></button></div>
               <div className="bg-white rounded-2xl border border-borderSoft shadow-soft p-5 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-borderSoft"><div><h3 className="font-extrabold text-lg">{state.practice.title}</h3><p className="text-xs text-textLight mt-1">{state.practice.date} · 建议 15 至 20 分钟 · 共 {state.practice.questions.length} 题 · 已答 {answered} 题</p></div><span className="text-xs font-bold px-3 py-1.5 rounded-full bg-softBlue text-deepBlue">{cloudMode ? (state.practice.submitted ? '云端已评分 · 逐题反馈与薄弱信号' : '云端模型评分 · 提交即反馈') : '本地演示 · 未连接云端'}</span></div>
@@ -642,7 +645,7 @@ return (
             </div>
           )}
 
-          {tab === 'practice' && <div className="mt-8 border-t border-borderSoft pt-8"><ExamStudio cloudMode={cloudMode} /></div>}
+          {tab === 'practice' && <div id="exam-workspace-top" className="mt-8 border-t border-borderSoft pt-8 scroll-mt-24"><ExamStudio cloudMode={cloudMode} /></div>}
 
           {tab === 'chat' && (
             <div className="animate-fade-in max-w-4xl">

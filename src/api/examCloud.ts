@@ -7,7 +7,7 @@ export interface ExamDoc { id: string; title: string; kind: string; tags?: strin
 export interface ExamInsight { title: string; paperId: string | null; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[]; diagnosisLevel?: 'knowledge_point' | 'module'; source?: string }
 export interface ExamMastery { title: string; summary?: string; module?: string; sourceTitle?: string; evidenceQuote?: string; attempts: number; earned: number; total: number; accuracy: number; status: string; level?: 'foundation' | 'key' | 'challenge'; label?: string; order?: number; levelOrder?: number; basis?: string }
 export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[]; mastery?: ExamMastery[]; styleProfile?: { active: boolean; source: string; summary: string; boundary: string } }
-async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+export async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('exam-core', { body: { action, ...payload } });
   if (error) { let msg = error.message; try { const ctx = (error as any).context; if (ctx) { const b = await ctx.clone().json().catch(() => null); if (b?.error) msg = String(b.error); } } catch {} throw new Error(msg); }
   if (!data?.ok) throw new Error(String(data?.error ?? 'exam_core_error')); return data.data as T;

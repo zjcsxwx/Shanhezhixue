@@ -1,4 +1,4 @@
-import { invoke } from './butlerCloud';
+import { invoke } from './examCloud';
 import type { LearningCard } from '../lib/butlerTypes';
 
 export interface MemoryCard extends LearningCard { id: string; studySeconds: number; wrongCount: number; sources: string[]; kind: string }

@@ -21,6 +21,24 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 修复速记包 unknown_action；顶部新增明显备考工作台与10分钟速记按钮
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题
+
+- `examMemoryPackCloud` 错用了 butlerCloud 的 invoke，将 `exam_memory_pack` 发到 butler-core；butler-core 不识别该 action，返回 `unknown_action:exam_memory_pack`。exam-core 早已部署正确 action，真实服务调用正常。
+- 备考工作台藏在侧栏「练习与试卷」下方较深处，入口不直观。
+
+#### 修复
+
+- examCloud 导出其已认证到 exam-core 的 invoke；examMemory API 改从 examCloud 导入，速记包请求现在正确路由到 exam-core。
+- ButlerPage 顶部 sticky 标题栏新增高对比琥珀色大按钮「备考工作台 · 10分钟考前速记」，任何标签页可见；点击切到 practice 并平滑滚动到 `#exam-workspace-top`。
+- 总览页深蓝主卡新增两个明显快捷按钮：「打开备考工作台」与紫色「10分钟考前速记」；「开始今日小练」仍保留并滚动到每日小练锚点。所有锚点设置 scroll-mt-24，避免被顶部栏遮挡。
+- tsc0错误、Vite生产构建通过；前端需推送后由Vercel重建刷新。服务端真实速记包已是10张卡、600秒、10则教材原例版本。
+
+---
+
 ### 2026-12-22 考前必练改为教材原例：从205页教材匹配，每题仍对应速记卡
 
 **提交**：`bbb6a90` ｜ **类型**：修正
