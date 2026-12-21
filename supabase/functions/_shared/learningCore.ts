@@ -154,6 +154,21 @@ export function buildPracticeMessages(goal: string, weakPoints: string[]): Array
   ];
 }
 
+export interface WeakPointCatalogItem { id: string; title: string; module?: string }
+/** 把开放题评分返回的错因归并到已有规范考点；新错因仅保留为不超过24字的可读标题，拒绝泛模块名。 */
+export function resolveWeakPoint(raw: unknown, catalog: WeakPointCatalogItem[], moduleFallback: string): { title: string; id?: string; specific: boolean } {
+  const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[\s·—\-_:：，。、“”"'（）()]/g, '');
+  const text = String(raw ?? '').trim().replace(/^待巩固[：:]/, '').slice(0, 60); const key = norm(text);
+  if (key) {
+    const exact = catalog.find((p) => norm(p.title) === key); if (exact) return { title: exact.title, id: exact.id, specific: true };
+    const fuzzy = catalog.filter((p) => { const t = norm(p.title); return t.length >= 3 && key.length >= 3 && (t.includes(key) || key.includes(t)); }).sort((a, b) => Math.abs(norm(a.title).length - key.length) - Math.abs(norm(b.title).length - key.length))[0];
+    if (fuzzy) return { title: fuzzy.title, id: fuzzy.id, specific: true };
+    const generic = new Set(['法译汉', '汉译法', '翻译赏析', '基础巩固', '翻译基础', '笔译基础', '模块待巩固']);
+    if (!generic.has(text) && text.length >= 2) return { title: text.slice(0, 24), specific: true };
+  }
+  return { title: moduleFallback, specific: false };
+}
+
 export function fallbackPracticeSet(): GeneratedPracticeQuestion[] {
   return [
     { id: 'fr-zh-1', module: 'fr_zh', kind: 'translate', prompt: '将下面的法语句子译成汉语，注意“avant de”的先后顺序。', sourceText: 'La traduction exige de comprendre ce que le texte veut dire avant de chercher comment le dire.', reference: '翻译要求先理解文本想表达什么，再寻找如何表达。', rubric: ['准确理解“exige de”与“avant de”', '“ce que”从句处理自然', '汉语简洁，避免逐词硬译'], maxScore: 10 },

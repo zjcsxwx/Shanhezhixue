@@ -2,9 +2,9 @@ import { supabase } from '../lib/supabase';
 export interface ExamQuestion { id: string; type: string; module: string; knowledgePointId: string; prompt: string; options?: string[]; correctOption?: number; reference: string; rubric: string[]; maxScore: number; sourceText?: string; objective: boolean }
 export interface ExamPoint { id: string; title: string; summary: string; module: string; sourceTitle: string; evidenceQuote: string }
 export interface ExamGrade { questionId: string; score: number|null; maxScore: number; objective: boolean; verdict: string; feedback: string }
-export interface ExamPaper { id: string; title: string; exam_type: string; duration_minutes: number; status: string; blueprint: { type: string; count: number; score: number; objective: boolean }[]; source_docs: { id: string; title: string; kind: string }[]; knowledge_points: ExamPoint[]; questions: ExamQuestion[]; answers: Record<string,string>; analysis: any; total_score: number; earned_score: number; created_at: string; submitted_at?: string }
+export interface ExamPaper { id: string; title: string; exam_type: string; duration_minutes: number; status: string; blueprint: { type: string; count: number; score: number; objective: boolean }[]; source_docs: { id: string; title: string; kind: string }[]; knowledge_points: ExamPoint[]; questions: ExamQuestion[]; answers: Record<string,string>; analysis: any; total_score: number; earned_score: number; created_at: string; submitted_at?: string; reused?: boolean }
 export interface ExamDoc { id: string; title: string; kind: string; tags?: string[]; updated_at: string }
-export interface ExamInsight { title: string; paperId: string | null; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[] }
+export interface ExamInsight { title: string; paperId: string | null; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[]; diagnosisLevel?: 'knowledge_point' | 'module'; source?: string }
 export interface ExamMastery { title: string; attempts: number; earned: number; total: number; accuracy: number; status: string }
 export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[]; mastery?: ExamMastery[] }
 async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
@@ -17,3 +17,4 @@ export const examGenerateCloud = (input: { title: string; examType: string; dura
 export const examSubmitCloud = (id: string, answers: Record<string, string>) => invoke<ExamPaper>('exam_submit', { id, answers });
 export const examFollowupCloud = (paperId: string) => invoke<ExamPaper>('exam_followup', { paperId });
 export const examDrillCloud = (paperId: string, title: string) => invoke<ExamPaper>('exam_drill', { paperId, title });
+export const examArchiveCloud = (paperId: string, restore = false) => invoke<{ id: string; title: string; status: string }>('exam_archive', { paperId, restore });

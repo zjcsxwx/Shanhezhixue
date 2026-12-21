@@ -21,6 +21,44 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 学习闭环 v2：细粒度错因、下一步推荐与待做卷复用归档
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+真实主人已提交教材全卷得 30/140，模型识别 5 个失分考点；另有 2 张同名 ready 变式卷、1 张 ready 专项微卷。每日小练的开放题失分仍按「法译汉／汉译法／翻译赏析」泛模块写信号，与整卷具体考点无法合并；累计图谱混用具体与泛标签，重复点击生成还会继续堆叠同目标待做卷，用户缺少明确的下一步。
+
+#### 变更内容
+
+- **开放题细粒度归因**：`learningCore.resolveWeakPoint` 把模型给出的 `weak_point` 归并到规范知识点目录：先按规范化标题精确／包含匹配，目录无匹配时保留不超过 24 字的新具体错因；拒绝「法译汉／汉译法／翻译赏析／基础巩固」等泛模块名当作具体考点。模型确实未给出具体错因时安全回退模块级并明确标记。
+- `butler-core practice_submit` 评分前读取最近未归档试卷的规范知识点目录（标题、ID、模块），评分同时输出 `weak_point`；低分开放题反馈保存 `weakPoint / weakPointId / weakPointSpecific`，信号标签用 `待巩固：规范或新具体错因`，`evidence_ref.diagnosisLevel=knowledge_point`；模型失败仍不写失分。每日前端逐题反馈显示「关联考点」。
+- **累计图谱分层**：`exam-core exam_bootstrap` 对试卷与具体考点来源标 `diagnosisLevel=knowledge_point`，历史泛模块信号标 `module` 并保留在「模块级 · 历史泛标签」中，不冒充具体考点、不计入知识点掌握度。现有真实主人 5 个具体考点 + 3 个旧泛模块按此区分。
+- **待做卷复用去重**：`exam_followup` 先查同来源 `generated_from` 的 ready 非专项变式卷，存在直接返回并标 `reused:true`，不调用模型、不新增行；`exam_drill` 先查同 `target_weak_point` 的 ready 专项卷，同样复用。显式 `forceNew:true` 或提交／归档旧卷后才生成新卷。
+- **可逆归档**：新增 `exam_archive`，本人可将 ready 卷移入 archived 或恢复 ready；不修改题目与来源、不删除记录。已提交卷返回 409 `submitted_paper_cannot_archive`。工作台侧栏区分待做与已归档，提供「暂不做 · 归档（可恢复）」和「恢复到待做」。
+- **今天先练这一张**：新增纯函数 `src/lib/examRecommend.ts`，按掌握度 <65% 且最低优先，其次失分权重；已有匹配 ready 专项微卷 → 直接复用；否则已有覆盖该考点的 ready 变式整卷 → 复用；否则建议针对该考点生成 3 题微卷；无薄弱点再推荐已有待做卷或引导出卷。工作台顶部显示推荐考点、掌握度、依据与单一主按钮。
+- 工作台对重复生成显示复用提示；归档／恢复显示结果通知。没有自动归档真实主人任何现有卷。
+
+#### 涉及文件
+
+- `supabase/functions/_shared/learningCore.ts`、`butler-core/index.ts`、`exam-core/index.ts`（均已部署）
+- `src/lib/examRecommend.ts`（新增）、`src/components/ExamStudio.tsx`、`src/pages/ButlerPage.tsx`
+- `src/api/examCloud.ts`、`src/lib/butlerTypes.ts`、`butlerCloudMap.ts`
+- `tools/butler-core/learning.selftest.mjs`、`exam.selftest.mjs`、`live.e2e.mjs`、`live.exam-e2e.mjs`
+
+#### 验证方式
+
+- 全量回归通过；新增具体错因归并、泛模块拒绝、最低掌握推荐、已有微卷／变式复用、归档不参与推荐断言。`tsc --noEmit` 0 错误，Vite 生产构建通过。
+- 真实临时用户 `live.e2e`：开放题评分返回具体 weakPoint，信号带 `diagnosisLevel=knowledge_point` 与模型评分证据，四题小练、自动记忆等继续通过；临时用户删除。
+- 真实临时用户 `live.exam-e2e`：知识层教材出卷、10/80 评分、模型诊断 3 易错点 4 例题、累计图谱与掌握度；重复请求变式卷返回同一卷 `reused:true`；重复请求专项微卷返回同一卷；ready 卷归档后不在待做、恢复 ready；已提交卷归档被 409 拒绝；临时用户删除。
+- 真实主人只读核验：4 张卷仍为 ready×3 + submitted×1，未改动。推荐函数实际选中《汉语四字格的法译策略 · 专项纠错微卷》，理由是该考点掌握度 0% 且已有待做微卷；累计图谱 5 个具体考点与 3 个历史泛模块分别标记。
+
+#### 回滚方式
+
+恢复上述函数与前端上一版并部署；无数据库迁移。真实主人现有试卷状态与历史补评分保持不变，未来细粒度反馈字段可保留在 JSONB 中兼容旧版。
+
+---
+
 ### 2026-12-21 每日小练严格恰好四题，模型结构不合格自动重写一次
 
 **提交**：`6092713` ｜ **类型**：修复

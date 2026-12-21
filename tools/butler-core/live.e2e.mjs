@@ -109,15 +109,17 @@ try {
   assert.equal(snap.practice.submitted, true);
   assert.equal(Object.keys(snap.practice.attempts ?? {}).length >= 3 || (snap.practice.attempts ?? []).length >= 3, true);
   const openQs = snap.practice.questions.filter((q) => q.kind !== 'objective'); assert.ok(openQs.length >= 1); for (const q of openQs) { const attempt = Array.isArray(snap.practice.attempts) ? snap.practice.attempts.find((a) => a.question_id === q.id) : snap.practice.attempts[q.id]; const score = Array.isArray(snap.practice.attempts) ? attempt?.local_score : attempt?.localScore; assert.ok(Number.isFinite(Number(score)), `开放题 ${q.id} 应有真实分值`); const fb = attempt?.feedback; assert.equal(fb?.gradedBy, 'model', '开放题应由模型按量规评分'); assert.ok(String(fb?.feedback ?? '').length >= 4, '开放题应有具体评分反馈'); }
+  const openFeedback = openQs.map((q) => Array.isArray(snap.practice.attempts) ? snap.practice.attempts.find((a) => a.question_id === q.id)?.feedback : snap.practice.attempts[q.id]?.feedback).filter(Boolean); assert.ok(openFeedback.some((f) => f.weakPoint && f.weakPointSpecific === true), '低分开放题应归因到具体薄弱能力而非只有泛模块'); assert.ok(submitted.weakPoints.some((label) => !['待巩固：法译汉', '待巩固：汉译法', '待巩固：翻译赏析', '待巩固：基础巩固'].includes(label)), '具体诊断应写入待巩固标签');
   const objective = snap.practice.questions.find((q) => q.kind === 'objective');
   if (objective) {
     const rawAttempts = snap.practice.attempts;
     const score = Array.isArray(rawAttempts) ? rawAttempts.find((a) => a.question_id === objective.id)?.local_score : rawAttempts[objective.id]?.localScore;
     assert.equal(Number(score), 0);
   }
-  const sigRes = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
+  const sigRes = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed,evidence_ref`, { method: 'GET', headers: adminHeaders });
   assert.equal(sigRes.status, 200);
   assert.ok(sigRes.data.some((s) => s.kind === 'level' && /待巩固/.test(s.label) && s.confirmed === false), '客观题失分应写入待巩固信号');
+  assert.ok(sigRes.data.some((s) => s.kind === 'level' && s.evidence_ref?.diagnosisLevel === 'knowledge_point' && s.evidence_ref?.gradedBy === 'model'), '具体开放题失分信号应带知识点级证据等级');
   snap = await ok('bootstrap', {}, owner); const weakMemory = snap.memories.find((m) => m.type === 'learning' && /^待巩固：/.test(m.label)); assert.ok(weakMemory, '错题应自动沉淀为学习型记忆'); assert.equal(weakMemory.tier, 'short'); assert.equal(Number(weakMemory.reinforcement_count), 1);
   console.log(`PASS 每日练习四题生成（${practiceResult.source}${practiceResult.diagnostic ? `；回退诊断：${practiceResult.diagnostic}` : ''}）、客观题判分、${openQs.length} 道开放题模型量规评分与具体反馈、得分 ${submitted.earned}/${submitted.total}、错题薄弱信号与学习记忆`);
 

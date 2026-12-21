@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  buildPracticeMessages, buildSummaryMessages, classifyCandidate, fallbackPracticeSet, fallbackSummary,
+  buildPracticeMessages, buildSummaryMessages, classifyCandidate, fallbackPracticeSet, fallbackSummary, resolveWeakPoint,
   rankCandidates, validatePracticePayload,
 } from '../../supabase/functions/_shared/learningCore.ts';
 
@@ -48,4 +48,9 @@ assert.match(generatedPrompt[1].content, /时态配合易错/);
 assert.match(generatedPrompt[0].content, /至少2题必须直接针对最靠前的薄弱考点/);
 assert.match(generatedPrompt[0].content, /不得原题重发/);
 assert.match(generatedPrompt[1].content, /按优先级/);
+const resolved = resolveWeakPoint('长句主干识别', [{ id: 'kp1', title: '法译汉长句处理步骤' }, { id: 'kp2', title: '长句主干识别与语序重组' }, { id: 'kp3', title: '汉译法时态配合' }], '法译汉');
+assert.equal(resolved.title, '长句主干识别与语序重组'); assert.equal(resolved.id, 'kp2'); assert.equal(resolved.specific, true);
+assert.equal(resolveWeakPoint('时态配合', [{ id: 'kp3', title: '汉译法时态配合' }], '汉译法').id, 'kp3');
+const fresh = resolveWeakPoint('专有名词音译回译不一致', [], '法译汉'); assert.equal(fresh.specific, true); assert.equal(fresh.title, '专有名词音译回译不一致');
+const moduleOnly = resolveWeakPoint('法译汉', [], '法译汉'); assert.equal(moduleOnly.specific, false); assert.equal(moduleOnly.title, '法译汉');
 console.log(`learning-core selftest PASS · ${ranked.length} ranked modules · metadata-only summaries · practice schema enforced`);

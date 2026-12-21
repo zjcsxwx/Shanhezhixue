@@ -126,7 +126,7 @@ export interface PracticeAttempt {
 answer: string;
 submittedAt: string;
 localScore?: number;
-feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string };
+feedback?: { score?: number | null; maxScore?: number; verdict?: string; gradedBy?: string; feedback?: string; weakPoint?: string; weakPointId?: string; weakPointSpecific?: boolean };
 referenceSeen: boolean;
 }
 
