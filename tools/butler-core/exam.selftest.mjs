@@ -8,6 +8,7 @@ const payload = { knowledge_points: [{ id: 'kp1', title: '法译汉长句主干'
   { id: 'q3', type: '法译汉', module: 'fr_zh', knowledge_point_id: 'kp1', prompt: '翻译句子', sourceText: 'La traduction exige de comprendre.', reference: '翻译需要理解。', rubric: ['主干准确', '语序自然'], maxScore: 20 },
 ] };
 const valid = validateExamPayload(payload, bp); assert.equal(valid.questions.length, 3); assert.equal(valid.questions[0].objective, true); assert.equal(valid.questions[2].objective, false); assert.equal(valid.questions[1].knowledgePointId, 'kp1', '未知考点回退第一个有效考点');
+const camelRaw = payload.questions.map((q) => ({ ...q, knowledgePointId: q.knowledge_point_id, knowledge_point_id: undefined })); camelRaw[1].knowledgePointId = 'kp2'; const camel = validateExamPayload({ ...payload, questions: camelRaw }, bp); assert.equal(camel.questions[1].knowledgePointId, 'kp2', '已有题目 camelCase 绑定必须保留'); assert.equal(camel.questions[2].knowledgePointId, 'kp1');
 assert.equal(validateExamPayload({ ...payload, questions: payload.questions.filter((q) => q.type !== '法译汉') }, bp).questions.length, 0, '缺少蓝图题型整卷拒绝');
 let grades = gradeObjective(valid.questions, { q1: '1', q2: '0', q3: '我的译文' }); assert.equal(grades[0].score, 5); assert.equal(grades[1].score, 0); assert.equal(grades[2].verdict, 'ungraded');
 grades[2] = { ...grades[2], score: 14, verdict: 'partial', feedback: '主干正确，语序可改' };

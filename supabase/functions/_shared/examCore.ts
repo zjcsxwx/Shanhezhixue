@@ -30,7 +30,8 @@ export function validateExamPayload(payload: any, blueprint: BlueprintRow[]): { 
     const objective = Boolean(options && correct !== undefined);
     let rubric = Array.isArray(raw?.rubric) ? raw.rubric.map((x: any) => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 8) : [];
     if (!rubric.length) rubric = objective ? ['选出正确选项并说明依据'] : ['论点或译文准确，证据来自原文', '结构清楚，术语或表达得体'];
-    const q: ExamQuestion = { id, type: bp?.type ?? type, module: String(raw?.module ?? 'foundation').slice(0, 30), knowledgePointId: pointIds.has(String(raw?.knowledge_point_id)) ? String(raw.knowledge_point_id) : (points[0]?.id ?? ''), prompt, reference, rubric, maxScore: bp ? bp.score : Math.max(1, Math.min(100, Number(raw?.maxScore) || 5)), objective };
+    const requestedPoint = raw?.knowledge_point_id ?? raw?.knowledgePointId;
+    const q: ExamQuestion = { id, type: bp?.type ?? type, module: String(raw?.module ?? 'foundation').slice(0, 30), knowledgePointId: pointIds.has(String(requestedPoint)) ? String(requestedPoint) : (points[0]?.id ?? ''), prompt, reference, rubric, maxScore: bp ? bp.score : Math.max(1, Math.min(100, Number(raw?.maxScore) || 5)), objective };
     if (options) q.options = options; if (correct !== undefined) q.correctOption = correct; if (typeof raw?.sourceText === 'string' && raw.sourceText.trim()) q.sourceText = raw.sourceText.trim().slice(0, 1800);
     questions.push(q);
   }

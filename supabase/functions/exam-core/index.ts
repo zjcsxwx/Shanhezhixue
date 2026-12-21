@@ -21,6 +21,22 @@ async function reinforceExamMemory(admin: any, ownerId: string, title: string, d
   return { created: false, promoted: next.promoted, from, to: next.tier, tier: next.tier };
 }
 
+/** 为没有对应题目的考点补出配套例题；只追加，不删改已有题目。 */
+async function fillUncoveredQuestions(admin: any, ownerId: string, valid: any, blueprint: any[], material: string, feature = '考点配套例题生成') {
+  const missing = valid.points.filter((p: any) => !valid.questions.some((q: any) => q.knowledgePointId === p.id)); if (!missing.length) return { added: 0 };
+  const allowedTypes = blueprint.map((b: any) => b.type);
+  try {
+    const r = await callMeteredModel(admin, { ownerId, runId: createId('exam-extra-q'), feature, maxTokens: Math.min(2600, 650 * missing.length + 400), temperature: 0.28, jsonMode: true, messages: [
+      { role: 'system', content: `为尚未配套练习的考点各补出 1 道原创例题，题型必须从 ${JSON.stringify(allowedTypes)} 中选择适合该考点的一种。knowledge_point_id 必须使用给定考点 id，给参考答案与量析，选择题给 options/correctOption。只依据教材节选，不编造来源。只输出 JSON {"questions":[{"id":"ext-kp1","type":"","module":"","knowledge_point_id":"","prompt":"","sourceText":"","options":[],"correctOption":0,"reference":"","rubric":[""],"maxScore":5}]}。` },
+      { role: 'user', content: `待配题考点：${JSON.stringify(missing.map((p: any) => ({ id: p.id, title: p.title, summary: p.summary, source_title: p.sourceTitle }))).slice(0, 5000)}\n【教材节选】\n${material.slice(0, 6500)}` },
+    ] });
+    const parsed = cleanJson(r.content); const incoming = Array.isArray(parsed?.questions) ? parsed.questions.map((q: any, i: number) => ({ ...q, id: `ext-${missing[Math.min(i, missing.length - 1)]?.id ?? i + 1}-${i + 1}` })) : [];
+    const checked = validateExamPayload({ knowledge_points: valid.points, questions: [...valid.questions, ...incoming] }, blueprint);
+    if (checked.questions.length > valid.questions.length) { const added = checked.questions.length - valid.questions.length; valid.questions = checked.questions; return { added }; }
+  } catch (e) { console.error('[exam-core] fill uncovered questions failed', e instanceof Error ? e.message : e); }
+  return { added: 0 };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return json(req, { ok: false, error: 'method_not_allowed' }, 405);
@@ -83,6 +99,7 @@ Deno.serve(async (req) => {
         missingSources = docs.filter((d: any) => !valid.points.some((p) => p.sourceTitle === d.title)).map((d: any) => d.title);
       }
       if (missingSources.length) return json(req, { ok: false, error: `考点未覆盖全部教材：${missingSources.join('、')}，请重新生成`, detail: 'exam_knowledge_coverage_incomplete' }, 422);
+      if (!body.skipQuestionFill) await fillUncoveredQuestions(admin, ownerId, valid, blueprint, material);
       const total = valid.questions.reduce((n, q) => n + q.maxScore, 0); const sourceDocs = docs.map((d: any) => ({ id: d.id, title: d.title, kind: d.kind }));
       const { data: paper, error } = await admin.from('butler_exam_papers').insert({ owner_id: ownerId, title, exam_type: examType, duration_minutes: duration, status: 'ready', blueprint, source_docs: sourceDocs, knowledge_points: valid.points, questions: valid.questions, total_score: total }).select('*').single(); if (error) throw new Error(error.message);
       await admin.from('butler_events').insert({ owner_id: ownerId, run_id: result.ledgerId ? `exam-${result.ledgerId}` : createId('exam'), kind: 'practice', title: `教材生成试卷：${title}`, detail: `提取 ${valid.points.length} 个考点，生成 ${valid.questions.length} 题，共 ${total} 分；教材《${sourceDocs.map((d: any) => d.title).join('》《')}》。`, status: 'ok', input_tokens: result.usage.promptTokens, output_tokens: result.usage.completionTokens });
@@ -134,6 +151,13 @@ Deno.serve(async (req) => {
       const total = valid.questions.reduce((n, q) => n + q.maxScore, 0); const { data: paper, error } = await admin.from('butler_exam_papers').insert({ owner_id: ownerId, title: `${old.title} · 易错变式卷`.slice(0, 120), exam_type: old.exam_type, duration_minutes: old.duration_minutes, status: 'ready', blueprint: blue, source_docs: old.source_docs ?? [], knowledge_points: valid.points, questions: valid.questions, total_score: total, analysis: { generated_from: id, target_weak_points: weak.map((w: any) => w.title) } }).select('*').single(); if (error) throw new Error(error.message);
       await admin.from('butler_events').insert({ owner_id: ownerId, run_id: result.ledgerId ? `exam-follow-${result.ledgerId}` : createId('exam-follow'), kind: 'practice', title: `根据易错点生成变式卷：${paper.title}`, detail: `针对 ${weak.length} 个易错点与新语境生成 ${valid.questions.length} 题。`, status: 'ok' });
       return json(req, { ok: true, data: paper });
+    }
+    if (action === 'exam_enrich') {
+      const id = String(body.paperId ?? ''); const { data: old } = await admin.from('butler_exam_papers').select('*').eq('id', id).eq('owner_id', ownerId).eq('status', 'ready').maybeSingle(); if (!old) return json(req, { ok: false, error: 'ready_paper_not_found' }, 404);
+      const valid = { points: Array.isArray(old.knowledge_points) ? old.knowledge_points : [], questions: Array.isArray(old.questions) ? old.questions : [] }; const material = (Array.isArray(old.source_docs) ? old.source_docs : []).map((d: any) => `【${d.title}】`).join('\n');
+      const { data: docs } = await admin.from('butler_corpus_documents').select('id,title,content').eq('owner_id', ownerId).in('id', (old.source_docs ?? []).map((d: any) => d.id).filter(Boolean)); const text = (docs ?? []).map((d: any) => `【${d.title}】\n${String(d.content).slice(0, 1800)}`).join('\n\n').slice(0, 14000);
+      const before = valid.questions.length; const fill = await fillUncoveredQuestions(admin, ownerId, valid, Array.isArray(old.blueprint) ? old.blueprint : parseBlueprint(DEFAULT_BLUEPRINT), text || material); if (!fill.added) return json(req, { ok: true, data: { ...old, enrichment: { added: 0, message: '没有待配题考点，或模型未返回合法配套题' } } });
+      const total = valid.questions.reduce((n: number, q: any) => n + Number(q.maxScore) + 0, 0); const { data: updated, error } = await admin.from('butler_exam_papers').update({ questions: valid.questions, total_score: total }).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message); await admin.from('butler_events').insert({ owner_id: ownerId, run_id: createId('exam-enrich'), kind: 'practice', title: `为考点补齐配套例题：${old.title}`, detail: `新增 ${valid.questions.length - before} 道配套题，覆盖此前未配题考点，总分更新为 ${total}。`, status: 'ok' }); return json(req, { ok: true, data: { ...updated, enrichment: { added: valid.questions.length - before } } });
     }
     if (action === 'exam_drill') {
       const paperId = String(body.paperId ?? ''); const targetTitle = String(body.title ?? '').trim().slice(0, 120); if (!paperId || !targetTitle) return json(req, { ok: false, error: 'missing_drill_target' }, 400);
