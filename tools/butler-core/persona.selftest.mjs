@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_PERSONA, PERSONA_SCHEMA_VERSION, buildButlerChatPrompt, buildClassroomPersona, cleanPersonaReply, normalizePersona } from '../../supabase/functions/_shared/dafeiyuPersona.ts';
-import { feedbackToSignal, practiceMistakeSignal } from '../../supabase/functions/_shared/preferenceLearning.ts';
+import { feedbackEvidenceMemory, feedbackToSignal, mistakeEvidenceMemory, practiceMistakeSignal } from '../../supabase/functions/_shared/preferenceLearning.ts';
 
 const p = normalizePersona({ name: '大肥鱼', selfName: '本肥鱼', tone: '嘴馋傲娇', rigor: 80, proactivity: 50, boundaries: ['不替主人写完整答案'] });
 assert.equal(p.schemaVersion, PERSONA_SCHEMA_VERSION);
@@ -32,6 +32,9 @@ assert.equal(practiceMistakeSignal(q, '1'), null);
 const miss = practiceMistakeSignal(q, '0');
 assert.equal(miss.kind, 'level'); assert.equal(miss.confirmed, false); assert.match(miss.label, /翻译基础/); assert.equal(miss.evidence_ref.questionId, 'foundation-4');
 assert.equal(practiceMistakeSignal({ ...q, kind: 'translate' }, '任意'), null);
+const fm = feedbackEvidenceMemory('too_direct', direct, 'msg-1'); assert.equal(fm.type, 'preference'); assert.equal(fm.label, '希望保留更多思考空间'); assert.equal(fm.evidenceRef.messageId, 'msg-1');
+assert.equal(feedbackEvidenceMemory('wrong', feedbackToSignal('wrong', '有错', '', ''), ''), null, '事实纠错不自动固化为方法记忆');
+const mm = mistakeEvidenceMemory(miss); assert.equal(mm.type, 'learning'); assert.equal(mm.label, '待巩固：翻译基础'); assert.equal(mm.evidenceRef.source, 'practice_attempt');
 assert.equal(cleanPersonaReply('（先确认判断）你觉得卡在哪？（等回答后给缺口）先说你的译法。'), '你觉得卡在哪？先说你的译法。');
 assert.equal(cleanPersonaReply('这里有两种译法（口语里常见省略主语），你选哪一种？'), '这里有两种译法（口语里常见省略主语），你选哪一种？', '正常括注不受影响');
 console.log('persona selftest PASS · cognitive contract · legacy migration · Socratic fallback · explicit feedback · mistake signals');

@@ -116,6 +116,7 @@ try {
   const sigRes = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
   assert.equal(sigRes.status, 200);
   assert.ok(sigRes.data.some((s) => s.kind === 'level' && /待巩固/.test(s.label) && s.confirmed === false), '客观题失分应写入待巩固信号');
+  snap = await ok('bootstrap', {}, owner); const weakMemory = snap.memories.find((m) => m.type === 'learning' && /^待巩固：/.test(m.label)); assert.ok(weakMemory, '错题应自动沉淀为学习型记忆'); assert.equal(weakMemory.tier, 'short'); assert.equal(Number(weakMemory.reinforcement_count), 1);
   console.log(`PASS 每日练习生成（${practiceResult.source}）、客观题判分与错题薄弱信号`);
 
   step = 'persona chat and explicit feedback';
@@ -130,6 +131,9 @@ try {
   assert.ok(lastAssistant?.id);
   const fb = await ok('record_feedback', { verdict: 'too_direct', messageId: lastAssistant.id, excerpt: lastAssistant.content.slice(0, 180) }, owner);
   assert.equal(fb.kind, 'friction'); assert.equal(fb.confirmed, true);
+  assert.ok(fb.memory && fb.memory.tier === 'short' && fb.memory.created === true, '首次明确纠正应创建短期记忆');
+  for (let i = 0; i < 3; i++) await ok('record_feedback', { verdict: 'too_direct', messageId: lastAssistant.id, excerpt: lastAssistant.content.slice(0, 120) }, owner);
+  snap = await ok('bootstrap', {}, owner); const grown = snap.memories.find((m) => m.label === '希望保留更多思考空间'); assert.equal(grown.tier, 'long'); assert.ok(Number(grown.strength) >= 0.75); assert.equal(Number(grown.reinforcement_count), 4);
   const sigRes2 = await http(`${URL_BASE}/rest/v1/butler_profile_signals?owner_id=eq.${userId}&select=kind,label,confidence,confirmed`, { method: 'GET', headers: adminHeaders });
   assert.ok(sigRes2.data.some((s) => s.kind === 'friction' && s.label === '希望保留更多思考空间' && s.confirmed === true));
   console.log('PASS 新人设真实对话、无提示词泄漏、显式反馈入库');

@@ -8,7 +8,7 @@ import { bearer, corsHeaders, createId, json, readJsonBody, todayShanghai } from
 import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
 import { buildPracticeMessages, buildSummaryMessages, fallbackPracticeSet, fallbackSummary, rankCandidates, validatePracticePayload } from '../_shared/learningCore.ts';
 import { DEFAULT_PERSONA, buildButlerChatPrompt, cleanPersonaReply, normalizePersona, PERSONA_SCHEMA_VERSION } from '../_shared/dafeiyuPersona.ts';
-import { feedbackToSignal, practiceMistakeSignal } from '../_shared/preferenceLearning.ts';
+import { feedbackEvidenceMemory, feedbackToSignal, mistakeEvidenceMemory, practiceMistakeSignal } from '../_shared/preferenceLearning.ts';
 import { advanceAutonomousItems, appendIterationItems, normalizePlanItems, normalizeTier, parsePlanSteps, planTemplate, reinforceMemory, snapshotPlan, TIER_LABEL } from '../_shared/brainCore.ts';
 import { buildCorpusContext, selectCorpusExcerpts } from '../_shared/corpusRecall.ts';
 
@@ -412,8 +412,10 @@ async function executeAutonomousStep(admin: SupabaseClient, ownerId: string, pla
   const title = String(item.title ?? '').slice(0, 160); const detail = String(item.detail ?? '').slice(0, 800);
   if (/检索|采集|搜索|筛选|整理.*资料|学习资源/.test(title)) {
     const keywords = ['法译汉 技巧', '汉译法 翻译', '翻译批评与赏析'];
+    const { data: existingJob } = await admin.from('butler_connector_jobs').select('id,status,created_at').eq('owner_id', ownerId).eq('job_type', 'bili_discover').in('status', ['pending', 'claimed']).gte('created_at', new Date(Date.now() - 6 * 3600_000).toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    if (existingJob?.id) return { result: `复用未完成的 B 站只读检索任务 ${existingJob.id}（${existingJob.status}，最近 6 小时内）。不重复排队，待节点完成后再读取新资源证据。`, meta: { executor: 'bilibili_readonly_queue', jobId: existingJob.id, reused: true, status: existingJob.status, keywords } };
     const { data: job, error } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_discover', payload: { onlyModule: null, keywords, source: 'autonomous_plan', planId: plan.id } }).select('id').single();
-    if (!error && job?.id) return { result: `已排入 B 站只读检索任务 ${job.id}。本机节点领取后会按三模块筛选、证据分级总结并上架；完成状态以资源与运行日志为准。`, meta: { executor: 'bilibili_readonly_queue', jobId: job.id, keywords } };
+    if (!error && job?.id) return { result: `已排入 B 站只读检索任务 ${job.id}。本机节点领取后会按三模块筛选、证据分级总结并上架；完成状态以资源与运行日志为准。`, meta: { executor: 'bilibili_readonly_queue', jobId: job.id, reused: false, keywords } };
     return { result: `检索任务排队失败：${error?.message ?? '未知错误'}。本步骤没有伪造检索结果。`, meta: { executor: 'bilibili_readonly_queue', error: error?.message ?? 'unknown' } };
   }
   const [{ data: signals }, { data: resources }, { data: memories }] = await Promise.all([
@@ -433,6 +435,25 @@ async function executeAutonomousStep(admin: SupabaseClient, ownerId: string, pla
   } catch (error) {
     return { result: `本步骤未获得模型产出：${error instanceof Error ? error.message : 'unknown'}。没有生成虚构成果，可稍后重试或调整预算。`, meta: { executor: 'failed_closed', error: error instanceof Error ? error.message.slice(0, 160) : 'unknown' } };
   }
+}
+
+/** 证据驱动记忆：首次写入短期记忆，重复证据每次 +0.08，按既有阈值晋升长期/底层。 */
+async function upsertEvidenceMemory(admin: SupabaseClient, ownerId: string, draft: ReturnType<typeof mistakeEvidenceMemory>) {
+  const now = new Date().toISOString();
+  const { data: existing } = await admin.from('butler_memories').select('*').eq('owner_id', ownerId).eq('type', draft.type).eq('label', draft.label).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+  if (!existing) {
+    const { data, error } = await admin.from('butler_memories').insert({ owner_id: ownerId, type: draft.type, label: draft.label, detail: draft.detail, source: draft.source, source_ref: draft.evidenceRef, confidence: draft.confidence, tier: 'short', strength: 0.55, reinforcement_count: 1, last_reinforced_at: now }).select('id,tier,strength').single();
+    if (error) console.error('[butler-core] evidence memory create failed', error.message);
+    return data ? { id: data.id, created: true, promoted: false, tier: data.tier, strength: Number(data.strength) } : null;
+  }
+  const from = normalizeTier(existing.tier); const next = reinforceMemory(from, existing.strength, 0.08);
+  const detail = from === 'foundation' ? existing.detail : (existing.detail === draft.detail ? existing.detail : `${existing.detail}\n最近证据（${todayShanghai()}）：${draft.detail}`).slice(-4000);
+  const patch: Record<string, unknown> = { detail, tier: next.tier, strength: next.strength, reinforcement_count: Number(existing.reinforcement_count ?? 0) + 1, last_reinforced_at: now, updated_at: now, confidence: Math.min(1, Math.max(Number(existing.confidence ?? 0.7), draft.confidence)), source_ref: { ...(existing.source_ref ?? {}), latestEvidence: draft.evidenceRef, evidenceCount: Number(existing.reinforcement_count ?? 0) + 1 } };
+  if (next.promoted && next.tier === 'foundation') patch.locked = true;
+  const { data, error } = await admin.from('butler_memories').update(patch).eq('id', existing.id).eq('owner_id', ownerId).select('id,tier,strength').single();
+  if (error) { console.error('[butler-core] evidence memory reinforce failed', error.message); return null; }
+  if (next.promoted) await addEvent(admin, ownerId, { kind: 'memory', title: `证据强化记忆进化：${TIER_LABEL[from]} → ${TIER_LABEL[next.tier]}`, detail: `「${existing.label}」累计 ${Number(existing.reinforcement_count ?? 0) + 1} 次真实证据，强度 ${next.strength.toFixed(2)}。` });
+  return { id: existing.id, created: false, promoted: next.promoted, from, to: next.tier, tier: next.tier, strength: next.strength };
 }
 
 Deno.serve(async (req: Request) => {
@@ -643,6 +664,7 @@ Deno.serve(async (req: Request) => {
         if (!signal) continue;
         await admin.from('butler_profile_signals').delete().eq('owner_id', ownerId).eq('kind', signal.kind).eq('label', signal.label).eq('confirmed', false);
         await admin.from('butler_profile_signals').insert({ owner_id: ownerId, kind: signal.kind, label: signal.label, detail: signal.detail, confidence: signal.confidence, confirmed: false, evidence_ref: signal.evidence_ref });
+        await upsertEvidenceMemory(admin, ownerId, mistakeEvidenceMemory(signal));
       }
       await addEvent(admin, ownerId, { kind: 'practice', title: '主人提交今日三模块练习', detail: `已保存 ${rows.length} 题作答；客观题本地判分，开放题展示参考与量规。${mistakes.size ? `已记录 ${mistakes.size} 条待巩固信号，供下次出题优先复习。` : ''}` });
       return json(req, { ok: true, data: { submitted: true, count: rows.length } });
@@ -653,7 +675,8 @@ Deno.serve(async (req: Request) => {
       const { data: row, error } = await admin.from('butler_profile_signals').insert({ owner_id: ownerId, ...signal }).select('id,kind,label,confidence,confirmed,evidence_ref').single();
       if (error) throw new Error(`FEEDBACK_SAVE:${error.message}`);
       await addEvent(admin, ownerId, { kind: 'memory', title: `主人反馈：${signal.label}`, detail: `置信 ${signal.confidence.toFixed(2)}；仅用于之后对话与出题，模型权重保持不变。` });
-      return json(req, { ok: true, data: row });
+      const memoryDraft = feedbackEvidenceMemory(body.verdict, signal, body.messageId); const memory = memoryDraft ? await upsertEvidenceMemory(admin, ownerId, memoryDraft) : null;
+      return json(req, { ok: true, data: { ...row, memory } });
     }
     if (action === 'brain_bootstrap') return json(req, { ok: true, data: await loadBrainWorkspace(admin, ownerId) });
     if (action === 'memory_save') {

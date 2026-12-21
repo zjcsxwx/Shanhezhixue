@@ -41,3 +41,17 @@ export function practiceMistakeSignal(question: Record<string, unknown>, answer:
     evidence_ref: { source: 'practice_attempt', verdict: 'objective_miss', questionId: clean(question.id, 60), module },
   };
 }
+
+export interface EvidenceMemoryDraft { type: 'preference' | 'learning'; label: string; detail: string; source: string; confidence: number; evidenceRef: Record<string, unknown> }
+
+/** 显式纠正/认可转成可强化的短期记忆；指出事实错误只保留为反馈信号，不沉淀成长期方法。 */
+export function feedbackEvidenceMemory(verdict: unknown, signal: PreferenceSignalDraft, messageId?: unknown): EvidenceMemoryDraft | null {
+  if (verdict === 'wrong' || verdict === 'helpful' && !signal.detail) return null;
+  if (!['helpful', 'too_direct', 'too_vague', 'off_tone'].includes(String(verdict))) return null;
+  return { type: 'preference', label: signal.label, detail: signal.detail, source: '大肥鱼反馈按钮 · 自动沉淀为短期记忆', confidence: 0.78, evidenceRef: { ...signal.evidence_ref, messageId: clean(messageId, 80) || null } };
+}
+
+/** 客观题错题转成学习型短期记忆；同一模块标签重复出现时由调用方增加证据强度。 */
+export function mistakeEvidenceMemory(signal: PreferenceSignalDraft): EvidenceMemoryDraft {
+  return { type: 'learning', label: signal.label, detail: signal.detail, source: '每日练习错题 · 自动沉淀为短期记忆', confidence: signal.confidence, evidenceRef: signal.evidence_ref };
+}
