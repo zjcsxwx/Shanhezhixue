@@ -19,7 +19,7 @@ export function mapCloudSnapshot(raw: any, fallback: ButlerState): ButlerState {
   const rawMemories = Array.isArray(raw?.memories) ? raw.memories : [];
   const rawMessages = Array.isArray(raw?.messages) ? raw.messages : [];
   const rawApprovals = Array.isArray(raw?.approvals) ? raw.approvals : [];
-  const resources: ButlerResource[] = rawResources.map((r: any) => ({
+  const resources: ButlerResource[] = rawResources.filter((r: any) => r.format === 'note' || r.verification_status === 'verified').map((r: any) => ({
     id: String(r.id), title: str(r.title, '未命名资源'), creator: str(r.creator), module: MODULES.includes(r.module) ? r.module : 'foundation',
     format: r.format === 'note' ? 'note' : 'video', durationMinutes: num(r.duration_minutes), summary: str(r.summary),
     takeaways: Array.isArray(r.takeaways) ? r.takeaways.map(String) : [], evidence: ['full','subtitle','snippet','metadata'].includes(r.evidence) ? r.evidence : 'metadata',
