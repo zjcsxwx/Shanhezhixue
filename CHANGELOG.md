@@ -21,6 +21,19 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 教材覆盖清偿小测：逐页检查题可真实作答，提交后回写逐页掌握
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- 新迁移 `20261222000500_page_mastery.sql`：页表增加 test_status(untested/weak/mastered)、test_accuracy、last_tested_at，与 prep_status 内容准备分离。
+- `exam-core coverage_quiz_generate`：从账本中 `status=prepared` 的未测页取检查题（不调用模型），每页一题四选一，生成 ready小测；知识点绑定、教材原文依据、页码引用 sourceDocId/sourcePageNo保留，默认每本一批10页。
+- `exam_submit`：评卷后按题目的 sourceDocId/pageNo 聚合真实得分，逐页写 mastered(≥65%) 或 weak、正确率与测试时间；未提交/未作答不改变页面掌握。原有知识点掌握、错题诊断、记忆规则保持。
+- 账本优先采用真实 test_status；没有逐页测试的仍按旧证据映射或 prepared。API `examCoverageQuizGenerateCloud`；覆盖账本每本教材新增「生成覆盖清偿小测（10页）」按钮，生成后自动定位试卷，仍需主人作答提交。
+- 真实主人已生成第一套 ready（未代答）：《教材覆盖清偿小测 · 笔译理论与实践1-词语与语境(1) · 第1–11页》，10道单选、50分，覆盖未测页[1,2,3,4,6,7,8,9,10,11]；状态 ready，未增加任何掌握证据。
+- `tsc --noEmit`0错误、esbuild与Vite生产构建通过，exam-core部署，迁移应用。仍未将205页 prepared 冒充已掌握；192页待测需主人后续真实作答。
+
+---
+
 ### 2026-12-22 教材内容还债完成：205/205页全部准备，uncovered=0，内容覆盖100%
 
 **提交**：`c908d99` ｜ **类型**：里程碑
