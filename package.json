@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "test:butler": "node tools/bili-node/selftest.mjs && node tools/bili-node/client.selftest.mjs && node tools/bili-node/bridge.mjs --selftest && node tools/butler-core/selftest.mjs && node tools/butler-core/gateway.selftest.mjs && node tools/butler-core/learning.selftest.mjs && node tools/butler-core/cloudmap.selftest.mjs && node tools/butler-core/security.selftest.mjs && node tools/butler-core/persona.selftest.mjs && node tools/butler-core/brain.selftest.mjs && node tools/butler-core/recall.selftest.mjs && node tools/butler-core/exam.selftest.mjs",
+    "test:butler": "node tools/bili-node/selftest.mjs && node tools/bili-node/client.selftest.mjs && node tools/bili-node/bridge.mjs --selftest && node tools/butler-core/selftest.mjs && node tools/butler-core/gateway.selftest.mjs && node tools/butler-core/learning.selftest.mjs && node tools/butler-core/cloudmap.selftest.mjs && node tools/butler-core/security.selftest.mjs && node tools/butler-core/persona.selftest.mjs && node tools/butler-core/brain.selftest.mjs && node tools/butler-core/recall.selftest.mjs && node tools/butler-core/exam.selftest.mjs && node tools/butler-core/loops.selftest.mjs",
     "e2e:live": "node tools/butler-core/live.e2e.mjs"
   },
   "dependencies": {

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { buildStyleGuide, parseTextbookPages, reviewSchedule } from '../../supabase/functions/_shared/learningLoops.ts';
+const parsed = parseTextbookPages('【第 1 页】\n词语与语境\n【第 3 页】\n翻译需要理解\n【第 3 页】\n重复页忽略');
+assert.deepEqual(parsed.map((p) => p.page_no), [1, 3]); assert.match(parsed[1].content, /翻译需要理解/);
+assert.deepEqual(parseTextbookPages('没有页标记的短文本'), []);
+const now = Date.parse('2026-12-21T12:00:00Z'); const first = reviewSchedule('2026-12-21T10:00:00Z', 1, now); assert.equal(first.intervalDays, 1); assert.equal(first.due, false); assert.ok(first.hoursLeft > 0 && first.hoursLeft <= 24);
+const due = reviewSchedule('2026-12-19T10:00:00Z', 1, now); assert.equal(due.due, true); assert.ok(due.overdueDays >= 1);
+const third = reviewSchedule('2026-12-20T10:00:00Z', 3, now); assert.equal(third.intervalDays, 7); assert.equal(third.due, false);
+const a = reviewSchedule('2026-12-21T10:00:00Z', 1, now); const b = reviewSchedule('2026-12-21T10:00:00Z', 1, now + 3600_000); assert.equal(a.due, false); assert.equal(b.due, false); assert.equal(b.hoursLeft, a.hoursLeft - 1, '时间流逝只改变到期显示，不产生新证据');
+const guide = buildStyleGuide({ tone: '直接、克制', preferences: [{ label: '先问我怎么想', detail: '保留思考空间' }], excerpts: [{ title: '表达规则', excerpt: '先肯定具体判断，再给一条建议' }] });
+assert.match(guide, /先问我怎么想/); assert.match(guide, /先肯定具体判断/); assert.match(guide, /绝不改变分数、正确答案、量规权重/); assert.match(guide, /只依据知识层教材与量规评分/);
+console.log('learning loops PASS · page index parse · spaced schedule read-only passage of time · self-layer style with rubric boundary');

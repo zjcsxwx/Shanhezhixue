@@ -21,6 +21,44 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 三学习闭环：教材按页覆盖账本、间隔复习队列、自我层风格化讲解
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 目标与背景
+
+用户要求同时推进：①按页或章节索引知识层教材，标出已测、待巩固、未覆盖，下一张卷优先补空白；②按真实错误安排到期重练，只有再次作答才改变掌握证据与记忆强度；③自我层表达偏好只调整讲解口吻与反馈顺序，评分仍仅依据知识层教材与量规。
+
+#### 变更内容
+
+- 新迁移 `20261221001000_textbook_pages.sql`：`butler_textbook_pages` 保存 owner、doc、page_no、content、char_count，唯一（doc,page），带 RLS 本人只读。
+- `_shared/learningLoops.ts` 新增 `parseTextbookPages / reviewSchedule / buildStyleGuide` 纯逻辑。
+- `exam-core exam_coverage`：懒索引知识层教材页文本；读取已提交试卷知识点证据与真实评分，证据先规范连续匹配再中文双字／西文词重叠定位最多3页，来源存在但无重叠时兜底来源首页；按页标 `mastered / weak / uncovered`。未提交卷不增加覆盖。
+- `exam_generate preferUncovered=true`：按覆盖账本优先对未覆盖页均匀抽样，带「优先补空白｜教材｜第N页」标记；无空白时退回中段抽样。工作台新增覆盖账本面板、逐页色块、每本「优先补这本空白章节」与整体按空白页出卷按钮；只预选并打开出卷器，由主人确认题型题数后生成。
+- `exam_review_queue`：从待巩固学习记忆、真实证据次数、最近证据时间与整卷掌握率生成队列；间隔 1/3/7/14/30/60 天，显示到期/待到期、剩余小时或逾期、证据次数、强度、整卷掌握。掌握≥65%不催，查询纯只读；时间流逝不改变证据或强度。
+- 真实作答证据：整卷复测某考点得分率≥80% 时，已有待巩固记忆仅 +0.04、强化次数+1，仍按阈值晋升；低分继续走失分强化。每日/整卷真实评分逻辑保留，打开或查看队列不产生证据。
+- 自我层风格：`exam-core loadSelfStyleGuide` 读取人设语气、偏好记忆、仅 `layer=self` 且 active 的表达规则摘录（使用词法召回，最多2条×300字），组成为口吻基线、明确偏好、反馈顺序、硬边界；仅注入整卷主观评分、整卷诊断与每日开放题评分的 system 提示，明确不改分数、答案、量规权重、掌握证据或记忆强度。`exam_bootstrap.styleProfile` 返回启用状态与截断摘要，工作台显示已接入。
+- 新增前端 `LearningLoops.tsx`：覆盖账本、间隔复习队列、风格状态三区。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221001000_textbook_pages.sql`（已应用）
+- `supabase/functions/_shared/learningLoops.ts`、`exam-core/index.ts`、`butler-core/index.ts`（已部署）
+- `src/components/LearningLoops.tsx`、`ExamStudio.tsx`、`src/api/examCloud.ts`
+- `tools/butler-core/loops.selftest.mjs`、`package.json`、`docs/DAFEIYU_LEARNING_LOOPS.md`
+
+#### 验证
+
+- 全量回归通过，新增页标记解析去重、1/3/7天间隔、待到期/逾期、时间流逝不产生证据、风格偏好与评分边界断言；`tsc --noEmit` 0 错误，前后端打包/构建通过。
+- 真实临时用户 `live.e2e` 再次通过：每日四题由模型生成，3 道开放题模型评分及具体错因、记忆信号、对话、资源节点、预算账本均正常；临时用户删除。
+- 真实主人只读：7 本共 205 页，已测 13 页（mastered 7、weak 6），未覆盖 192；两本大教材分别 143 页覆盖 5 页、54 页覆盖 3 页，四份短材料多数已覆盖。复习队列到期 0、待到期 8，均证据 1 次/间隔1天/约22–23小时后；`styleProfile.active=true, source=self_layer`，摘要长度500。4 张卷保持 ready×3+submitted×1，未改任何历史作答、强度或归档状态（懒索引仅写入新的页表）。
+
+#### 回滚
+
+恢复 exam-core/butler-core 与前端上一版并部署；停止使用 preferUncovered/style 即可。`butler_textbook_pages` 可保留或删除迁移表，不影响教材原文、试卷与记忆；已成功复测写入的记忆证据按真实记录保留。
+
+---
+
 ### 2026-12-21 学习下一步由单一推荐升级为三方案选择中心
 
 **提交**：`40cf085` ｜ **类型**：新增

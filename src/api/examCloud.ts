@@ -6,15 +6,20 @@ export interface ExamPaper { id: string; title: string; exam_type: string; durat
 export interface ExamDoc { id: string; title: string; kind: string; tags?: string[]; updated_at: string }
 export interface ExamInsight { title: string; paperId: string | null; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[]; diagnosisLevel?: 'knowledge_point' | 'module'; source?: string }
 export interface ExamMastery { title: string; attempts: number; earned: number; total: number; accuracy: number; status: string }
-export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[]; mastery?: ExamMastery[] }
+export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[]; mastery?: ExamMastery[]; styleProfile?: { active: boolean; source: string; summary: string; boundary: string } }
 async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('exam-core', { body: { action, ...payload } });
   if (error) { let msg = error.message; try { const ctx = (error as any).context; if (ctx) { const b = await ctx.clone().json().catch(() => null); if (b?.error) msg = String(b.error); } } catch {} throw new Error(msg); }
   if (!data?.ok) throw new Error(String(data?.error ?? 'exam_core_error')); return data.data as T;
 }
 export const examBootstrapCloud = () => invoke<ExamBootstrap>('exam_bootstrap');
-export const examGenerateCloud = (input: { title: string; examType: string; durationMinutes: number; materialIds: string[]; blueprintText: string }) => invoke<ExamPaper>('exam_generate', input);
+export const examGenerateCloud = (input: { title: string; examType: string; durationMinutes: number; materialIds: string[]; blueprintText: string; preferUncovered?: boolean }) => invoke<ExamPaper>('exam_generate', input);
 export const examSubmitCloud = (id: string, answers: Record<string, string>) => invoke<ExamPaper>('exam_submit', { id, answers });
 export const examFollowupCloud = (paperId: string) => invoke<ExamPaper>('exam_followup', { paperId });
 export const examDrillCloud = (paperId: string, title: string) => invoke<ExamPaper>('exam_drill', { paperId, title });
 export const examArchiveCloud = (paperId: string, restore = false) => invoke<{ id: string; title: string; status: string }>('exam_archive', { paperId, restore });
+export interface CoveragePage { page_no: number; status: 'mastered' | 'weak' | 'uncovered'; knowledgePoints: string[] }
+export interface CoverageDoc { docId: string; title: string; kind: string; totalPages: number; testedPages: number; masteredPages: number; weakPages: number; uncoveredPages: number; coveragePct: number; pages: CoveragePage[] }
+export const examCoverageCloud = () => invoke<{ docs: CoverageDoc[]; generatedAt: string; note: string }>('exam_coverage');
+export interface ReviewQueueItem { memoryId: string; title: string; strength: number; evidenceCount: number; lastEvidenceAt: string; accuracy: number | null; mastered: boolean; intervalDays: number; dueAt: string; due: boolean; hoursLeft: number; overdueDays: number }
+export const examReviewQueueCloud = () => invoke<{ generatedAt: string; items: ReviewQueueItem[]; dueCount: number; upcomingCount: number; rule: string }>('exam_review_queue');
