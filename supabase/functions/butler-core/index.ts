@@ -321,15 +321,17 @@ async function materializeCandidates(ownerId: string, candidates: any[], jobId: 
     const sourceUrl = `https://www.bilibili.com/video/${c.bvid}`;
     const embedUrl = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(c.bvid)}&page=1&high_quality=1&danmaku=0`;
     const dayStart = startOfDayShanghai();
-    const { data: existing } = await admin.from('butler_resources').select('id').eq('owner_id', ownerId).eq('bvid', c.bvid).gte('added_at', dayStart).maybeSingle();
+ const { data: existing } = await admin.from('butler_resources').select('id,verification_status').eq('owner_id', ownerId).eq('bvid', c.bvid).gte('added_at', dayStart).maybeSingle();
     let id = existing?.id;
     const row = {
       owner_id: ownerId, title: c.title, creator: c.creator ?? '', module: c.module, format: 'video',
       duration_minutes: Number(c.durationMinutes ?? 0) || 0, summary: summary.summary, takeaways: summary.takeaways,
       evidence: summary.evidence, reason: summary.reason, status: 'new', search_keyword: c.keyword ?? '法语笔译',
-      bvid: c.bvid, source_url: sourceUrl, embed_url: embedUrl, demo: false, added_at: new Date().toISOString(),
+ bvid: c.bvid, source_url: sourceUrl, embed_url: embedUrl, demo: false, added_at: new Date().toISOString(), verification_status: 'unverified',
     };
-    if (id) {
+ if (existing?.verification_status === 'verified') {
+   // 已核验正文的资源不得被新检索的元数据猜测摘要覆盖。
+ } else if (id) {
       await admin.from('butler_resources').update(row).eq('id', id).eq('owner_id', ownerId);
     } else {
       const { data: inserted, error } = await admin.from('butler_resources').insert(row).select('id').single();
