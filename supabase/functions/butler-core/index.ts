@@ -376,16 +376,17 @@ async function ensurePractice(ownerId: string, admin: SupabaseClient, runId: str
 }
 
 async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {
-  const [settings, memories, corpus, plans, items, revisions, runs] = await Promise.all([
+  const [settings, memories, signals, corpus, plans, items, revisions, runs] = await Promise.all([
     admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
     admin.from('butler_memories').select('id,type,label,detail,source,confidence,locked,tier,strength,reinforcement_count,last_reinforced_at,created_at,updated_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(160),
+    admin.from('butler_profile_signals').select('id,kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
     admin.from('butler_corpus_documents').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
     admin.from('butler_plans').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(40),
     admin.from('butler_plan_items').select('*').eq('owner_id', ownerId).order('position', { ascending: true }).limit(500),
     admin.from('butler_plan_revisions').select('id,plan_id,version,reason,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
     admin.from('butler_plan_runs').select('id,plan_id,run_no,actor,action,summary,status,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
   ]);
-  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], serverTime: new Date().toISOString() };
+  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], signals: signals.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], serverTime: new Date().toISOString() };
 }
 
 async function savePlanRevision(admin: SupabaseClient, ownerId: string, plan: any, items: any[], reason: string) {

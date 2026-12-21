@@ -1,0 +1,14 @@
+{
+  "name": "dsh-dafeiyu-second-brain",
+  "version": "0.1.0",
+  "description": "大肥鱼 AI 学习第二大脑：固定左侧栏的云端记忆、语料与自主学习计划面板。",
+  "type": "module",
+  "main": "index.js",
+  "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json" },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "README.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-renderer", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-sidebar"] }
+  },
+  "engines": { "dsh": "^0.3.0-rc.4" }
+}

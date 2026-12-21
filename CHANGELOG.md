@@ -21,6 +21,43 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 DSH 固定左栏大肥鱼插件与网站记忆互通
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+用户要求把大肥鱼第二大脑做成本机 DSH 固定左侧插件，与网站记忆互通，并让网站自主学习计划与 B 站大肥鱼记忆页互通。现有网站与云端已共享 Supabase 数据，缺的是 DSH 客户端入口及同一主人身份下的直接读写。
+
+#### 变更内容
+
+- 新增 `dsh-plugin/dafeiyu-second-brain` 包：通过 DSH `sidebar.panellist` 固定左侧「大肥鱼」入口，`main` 插槽打开独立工作区，不替换会话。
+- 面板当前采用账号直连：在插件内用网站同一 Supabase 邮箱密码登录，密码只交 Auth，浏览器本机仅存可刷新会话；所有调用携带主人 JWT 经 `butler-core`，不包含 service_role key。
+- 记忆页读取三层记忆、人格价值、B 站收藏兴趣与反馈摩擦信号；插件内可新增短期记忆，立即进入网站脑图与长期偏好召回。
+- 自主学习页只筛 `autonomous` 计划，显示步骤、版本、迭代次数、运行日志；可启动、暂停、立即推进，与网站双轨计划共用数据库行。面板前台可见时每 6.5 秒自动 tick。
+- 语料页只读展示网站上传的语料、标签、正文与更新时间。
+- `brain_bootstrap` 增加 `signals` 返回，供插件展示 B 站大肥鱼印记；函数已重新部署。
+- 新增 `tools/install-dsh-plugin.mjs`：从 `.env` 仅注入公开 URL/anon key，复制到 desktop profile 并登记 bundle；本机安装成功且语法检查通过，需重启 DSH 加载。
+
+#### 涉及文件
+
+- `dsh-plugin/dafeiyu-second-brain/{package.json,index.js,client.js,cordis.patch.yml,README.md}`（新增）
+- `tools/install-dsh-plugin.mjs`（新增）
+- `supabase/functions/butler-core/index.ts`（已部署）
+- 本机 `~/.dsh/profiles/desktop/node_modules/dsh-dafeiyu-second-brain` 与 profile 配置（已安装，备份 `package.json.before-dafeiyu`）
+
+#### 验证方式
+
+- 插件客户端与宿主 half `node --check` 通过；公开配置已注入且无占位符残留；侧栏注册语句存在。
+- `brain_bootstrap` 已部署成功；网站云端 E2E 与线上构建沿用上一轮验证。
+- 需用户完整重启 DSH 后在左侧看到「大肥鱼」，用邮箱密码登录后核对与网站同一批记忆、自主计划、语料和信号。
+
+#### 回滚方式
+
+从 profile `package.json` 移除 `dsh-dafeiyu-second-brain` 依赖与 bundles 项并删除安装目录，重启 DSH；备份 `package.json.before-dafeiyu` 可还原。数据库与网站未变。
+
+---
+
 ### 2026-12-21 脑形知识图谱、三层记忆与双轨学习计划
 
 **提交**：`3162342` ｜ **类型**：新增
