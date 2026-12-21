@@ -33,15 +33,24 @@ Deno.serve(async (req) => {
     if (isService) ownerId = String(body.ownerId ?? Deno.env.get('BUTLER_OWNER_ID') ?? ''); else { const { data: auth, error: authErr } = await admin.auth.getUser(token); ownerId = auth?.user?.id ?? ''; if (authErr) ownerId = ''; }
     if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
     if (action === 'exam_bootstrap') {
-      const [{ data: papers, error }, { data: docs }] = await Promise.all([
+      const [{ data: papers, error }, { data: docs }, { data: weakSignals }] = await Promise.all([
         admin.from('butler_exam_papers').select('*').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(30),
         admin.from('butler_corpus_documents').select('id,title,kind,tags,updated_at,metadata').eq('owner_id', ownerId).eq('status', 'active').order('updated_at', { ascending: false }).limit(100),
+        admin.from('butler_profile_signals').select('label,detail,evidence_ref,updated_at').eq('owner_id', ownerId).eq('kind', 'level').eq('confirmed', false).order('updated_at', { ascending: false }).limit(80),
       ]);
       if (error) throw new Error(error.message);
       const weakMap = new Map<string, any>(); const seenPaper = new Set<string>();
       for (const p of papers ?? []) { if (p.status !== 'submitted') continue; for (const w of (Array.isArray(p.analysis?.weak_points) ? p.analysis.weak_points : [])) { const title = String(w?.title ?? '').trim(); if (!title) continue; const key = title; const cur = weakMap.get(key) ?? { title, paperId: p.id, occurrences: 0, rateSum: 0, advice: new Set<string>(), papers: new Set<string>(), examples: [] as any[] }; const unique = `${p.id}:${title}`; if (!seenPaper.has(unique)) { cur.occurrences++; cur.rateSum += Number(w.error_rate) || 0; cur.papers.add(p.title); cur.paperId = p.id; seenPaper.add(unique); } if (w.review_advice) cur.advice.add(String(w.review_advice)); for (const m of (Array.isArray(p.analysis?.mistake_examples) ? p.analysis.mistake_examples : [])) if (String(m.knowledge_point || '') === title && cur.examples.length < 3) cur.examples.push({ question_id: m.question_id, paper: p.title, why_wrong: m.why_wrong, correct_approach: m.correct_approach, variant_hint: m.variant_hint }); weakMap.set(key, cur); } }
       const insights = [...weakMap.values()].map((x) => ({ title: x.title, paperId: x.paperId, occurrences: x.occurrences, avgErrorRate: Math.round(x.rateSum / x.occurrences), advice: [...x.advice].slice(0, 3), papers: [...x.papers], examples: x.examples })).sort((a, b) => b.occurrences - a.occurrences || b.avgErrorRate - a.avgErrorRate).slice(0, 12);
-      return json(req, { ok: true, data: { papers: papers ?? [], docs: docs ?? [], defaultBlueprint: DEFAULT_BLUEPRINT, insights } });
+      // 每日小练和错题专项产生的待巩固信号也进入累计图谱；同一标题已在试卷洞察出现时不重复计数。
+      for (const s of weakSignals ?? []) { if (s?.evidence_ref?.source === 'exam_paper') continue; const title = String(s?.label ?? '').replace(/^待巩固[：:]/, '').trim(); if (!title || weakMap.has(title)) continue; const entry = { title, paperId: null, occurrences: 1, rateSum: 80, advice: new Set<string>([String(s.detail ?? '完成同考点变式练习').slice(0, 300)]), papers: new Set<string>(['每日练习 / 其他练习']), examples: [] as any[] }; weakMap.set(title, entry); }
+      for (const x of weakMap.values()) { if (x.paperId) continue; const item = { title: x.title, paperId: null, occurrences: x.occurrences, avgErrorRate: Math.round(x.rateSum / x.occurrences), advice: [...x.advice].slice(0, 3), papers: [...x.papers], examples: x.examples }; if (!insights.some((i: any) => i.title === item.title)) insights.push(item); }
+      insights.sort((a: any, b: any) => b.occurrences - a.occurrences || b.avgErrorRate - a.avgErrorRate);
+      // 按知识点累计掌握度：跨试卷合并同标题考点的得分率；只统计已有评分的题目。
+      const masteryMap = new Map<string, any>();
+      for (const p of papers ?? []) { if (p.status !== 'submitted') continue; const qs = Array.isArray(p.questions) ? p.questions : [], ps = Array.isArray(p.knowledge_points) ? p.knowledge_points : [], gs = Array.isArray(p.analysis?.grades) ? p.analysis.grades : []; for (const g of gs) { if (g.score === null || g.score === undefined) continue; const q = qs.find((x: any) => x.id === g.questionId); if (!q) continue; const kp = ps.find((k: any) => k.id === q.knowledgePointId); const title = String(kp?.title ?? q.type); const cur = masteryMap.get(title) ?? { title, attempts: 0, earned: 0, total: 0 }; cur.attempts++; cur.earned += Number(g.score) || 0; cur.total += Number(g.maxScore) || Number(q.maxScore) || 0; masteryMap.set(title, cur); } }
+      const mastery = [...masteryMap.values()].map((x) => { const accuracy = x.total ? x.earned / x.total : 0; return { ...x, accuracy: Math.round(accuracy * 100), status: accuracy >= 0.85 ? '熟练' : accuracy >= 0.65 ? '基本掌握' : '待巩固' }; }).sort((a, b) => a.accuracy - b.accuracy).slice(0, 24);
+      return json(req, { ok: true, data: { papers: papers ?? [], docs: docs ?? [], defaultBlueprint: DEFAULT_BLUEPRINT, insights, mastery } });
     }
     if (action === 'exam_generate') {
       const title = String(body.title ?? '').trim().slice(0, 120) || '法语笔译阶段试卷'; const examType = String(body.examType ?? '').trim().slice(0, 80) || '法语笔译综合';
