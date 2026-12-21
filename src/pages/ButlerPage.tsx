@@ -7,6 +7,7 @@ import {
 import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import BrainWorkspace from '../components/BrainWorkspace';
 import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
   addEvent, formatClock, formatTokens, generateDailyBundle, handleButlerCommand, newId,
@@ -27,6 +28,7 @@ const TABS: { id: ButlerTab; label: string; icon: typeof Fish }[] = [
   { id: 'resources', label: '学习资源', icon: BookOpen },
   { id: 'practice', label: '练习与试卷', icon: ListChecks },
   { id: 'chat', label: '对话指令', icon: MessageCircle },
+  { id: 'brain', label: '脑图与计划', icon: Brain },
   { id: 'memory', label: '人格与记忆', icon: Brain },
   { id: 'connections', label: '账号与节点', icon: Link2 },
   { id: 'governance', label: '预算与安全', icon: ShieldCheck },
@@ -656,6 +658,8 @@ export default function ButlerPage() {
               </div>
             </div>
           )}
+
+          <div className={tab === 'brain' ? 'block' : 'hidden'}><BrainWorkspace cloudMode={cloudMode} /></div>
 
           {tab === 'memory' && (
             <div className="animate-fade-in space-y-5">

@@ -6,6 +6,7 @@ export type ButlerTab =
   | 'resources'
   | 'practice'
   | 'chat'
+  | 'brain'
   | 'memory'
   | 'connections'
   | 'governance';

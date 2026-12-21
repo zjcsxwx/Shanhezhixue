@@ -21,6 +21,44 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 脑形知识图谱、三层记忆与双轨学习计划
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+用户需要把记忆、人格、语料库从表单升级为可见、可上传编辑的脑形知识图谱；记忆需有短期、长期、底层三层并可进化；学习计划需区分主人计划与自主计划，自主计划能持续推进迭代、实时留痕、可回退。参考 AGINT 的记忆、反思、约束、度量与回滚控制模式实现网站 MVP。
+
+#### 变更内容
+
+- 驾驶舱新增「脑图与计划」页签：响应式 SVG 双半球认知图谱，人格核心、价值节点、三层记忆、绿色语料节点；侧栏点击查看详情，支持记忆强化、语料上传/编辑/归档与节点筛选。
+- 新增 `_shared/brainCore.ts`：短期初始强度 .55，每次强化 +.15；短期≥.75 晋升长期，长期≥.90 沉淀底层并自动锁定；计划模板/解析、自主 tick 状态机、复盘步骤追加、快照结构。
+- 记忆表新增 tier/strength/reinforcement_count/last_reinforced_at；现有记忆默认长期。新增在线 `memory_save`、`memory_reinforce`。
+- 新增 `butler_corpus_documents`，支持 5 类文本语料、标签、来源、上传读取、在线编辑、软归档；单文件 2MB。
+- 新增 `butler_plans`、`butler_plan_items`、`butler_plan_revisions`、`butler_plan_runs` 与 owner JWT 动作 `brain_bootstrap`、`corpus_save/delete`、`plan_generate/save/set_status/tick/rollback`。
+- 双轨计划：主人计划禁止自主 tick；自主计划按待开始→推进中→完成，一轮完成自动追加复盘、迁移两步并升级版本，默认最多三轮；运行日志与修订快照实时展示；回退恢复旧快照并生成更大版本号，全部历史保留。
+- 驾驶舱每 5 秒同步、自主计划每 6.5 秒推进一步（仅浏览器前台可见时）。控制面已持久化；步骤真正调用检索/模型产出、云端关闭浏览器后继续运行留待后续。
+- 新增 `docs/DAFEIYU_BRAIN_WORKSPACE.md`，说明架构、阈值、边界、接口与回滚。
+
+#### 涉及文件
+
+- `supabase/migrations/20261221000300_brain_workspace_and_plans.sql`（新增）
+- `supabase/functions/_shared/brainCore.ts`、`butler-core/index.ts`
+- `src/components/BrainWorkspace.tsx`、`src/api/brainCloud.ts`、`src/api/butlerCloud.ts`、`src/pages/ButlerPage.tsx`、`src/lib/butlerTypes.ts`、`package.json`
+- `tools/butler-core/brain.selftest.mjs`、`live.brain-e2e.mjs`（新增）
+- `docs/DAFEIYU_BRAIN_WORKSPACE.md`（新增）
+
+#### 验证方式
+
+- `npm run test:butler` 十组通过；`tsc --noEmit` 0 错误；Vite 生产构建通过；`butler-core` esbuild 通过。
+- 线上临时用户 E2E 全部通过：三层记忆连续强化与锁定、语料上传编辑归档、AI 生成六步计划 `source=model`、主人计划拒绝自主 tick、自主计划三轮 tick 后自动迭代 v2（4 步）、回退 v1 生成 v3（2 步），修订与运行记录保留；结束时临时用户及测试数据已删除。
+
+#### 回滚方式
+
+回滚前端与 `butler-core` 到上一提交可关闭新页签与动作，新增表列保留并由旧版忽略；单次计划调整可在界面回退到历史版本，发布异常先暂停自主计划。删除表将丢失语料和计划历史，需先导出。
+
+---
+
 ### 2026-12-21 大肥鱼人设 2.0：认知伙伴与偏好学习
 
 **提交**：`5b3738c` ｜ **类型**：新增

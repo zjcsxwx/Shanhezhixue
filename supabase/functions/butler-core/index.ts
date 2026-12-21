@@ -9,6 +9,7 @@ import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '
 import { buildPracticeMessages, buildSummaryMessages, fallbackPracticeSet, fallbackSummary, rankCandidates, validatePracticePayload } from '../_shared/learningCore.ts';
 import { DEFAULT_PERSONA, buildButlerChatPrompt, cleanPersonaReply, normalizePersona, PERSONA_SCHEMA_VERSION } from '../_shared/dafeiyuPersona.ts';
 import { feedbackToSignal, practiceMistakeSignal } from '../_shared/preferenceLearning.ts';
+import { advanceAutonomousItems, appendIterationItems, normalizePlanItems, normalizeTier, parsePlanSteps, planTemplate, reinforceMemory, snapshotPlan, TIER_LABEL } from '../_shared/brainCore.ts';
 
 const DEFAULT_GOAL = { title: '法语笔译理论与实践考试', examDate: '', dailyMinutes: 40, currentLevel: '法语专业在读' };
 const MODULE_WORDS: Record<string, string> = { 法译汉: 'fr_zh', 汉译法: 'zh_fr', 翻译赏析: 'appreciation', 赏析: 'appreciation', 基础巩固: 'foundation' };
@@ -374,6 +375,33 @@ async function ensurePractice(ownerId: string, admin: SupabaseClient, runId: str
   return { created: true, id: data.id, source: usedModel ? 'model' : 'builtin', count: questions.length };
 }
 
+async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {
+  const [settings, memories, corpus, plans, items, revisions, runs] = await Promise.all([
+    admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
+    admin.from('butler_memories').select('id,type,label,detail,source,confidence,locked,tier,strength,reinforcement_count,last_reinforced_at,created_at,updated_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(160),
+    admin.from('butler_corpus_documents').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
+    admin.from('butler_plans').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(40),
+    admin.from('butler_plan_items').select('*').eq('owner_id', ownerId).order('position', { ascending: true }).limit(500),
+    admin.from('butler_plan_revisions').select('id,plan_id,version,reason,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
+    admin.from('butler_plan_runs').select('id,plan_id,run_no,actor,action,summary,status,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
+  ]);
+  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], serverTime: new Date().toISOString() };
+}
+
+async function savePlanRevision(admin: SupabaseClient, ownerId: string, plan: any, items: any[], reason: string) {
+  const snapshot = snapshotPlan(plan, items);
+  const { error } = await admin.from('butler_plan_revisions').upsert({ plan_id: plan.id, owner_id: ownerId, version: Number(plan.version), reason, snapshot }, { onConflict: 'plan_id,version' });
+  if (error) throw new Error(`PLAN_REVISION:${error.message}`);
+  return snapshot;
+}
+
+async function addPlanRun(admin: SupabaseClient, ownerId: string, planId: string, actor: 'owner' | 'autonomous' | 'system', action: string, summary: string, status = 'ok', snapshot: unknown = {}) {
+  const { count } = await admin.from('butler_plan_runs').select('id', { count: 'exact', head: true }).eq('plan_id', planId);
+  const { data } = await admin.from('butler_plan_runs').insert({ plan_id: planId, owner_id: ownerId, run_no: Number(count ?? 0) + 1, actor, action, summary, status, snapshot }).select('id,run_no,actor,action,summary,status,created_at').single();
+  await addEvent(admin, ownerId, { kind: 'plan', title: `${actor === 'autonomous' ? '大肥鱼自主推进' : '学习计划更新'}：${action}`, detail: summary, status: status === 'error' ? 'warn' : 'ok' });
+  return data;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   const url = new URL(req.url);
@@ -593,6 +621,144 @@ Deno.serve(async (req: Request) => {
       if (error) throw new Error(`FEEDBACK_SAVE:${error.message}`);
       await addEvent(admin, ownerId, { kind: 'memory', title: `主人反馈：${signal.label}`, detail: `置信 ${signal.confidence.toFixed(2)}；仅用于之后对话与出题，模型权重保持不变。` });
       return json(req, { ok: true, data: row });
+    }
+    if (action === 'brain_bootstrap') return json(req, { ok: true, data: await loadBrainWorkspace(admin, ownerId) });
+    if (action === 'memory_save') {
+      const now = new Date().toISOString();
+      const type = ['working','preference','event','learning','procedure'].includes(String(body.type)) ? String(body.type) : 'preference';
+      const tier = normalizeTier(body.tier);
+      const id = String(body.id ?? '');
+      if (id) {
+        const { data: old } = await admin.from('butler_memories').select('id,tier,strength,locked').eq('id', id).eq('owner_id', ownerId).maybeSingle();
+        if (!old) return json(req, { ok: false, error: 'memory_not_found' }, 404);
+        const patch: Record<string, unknown> = { updated_at: now };
+        if (typeof body.label === 'string' && body.label.trim()) patch.label = body.label.trim().slice(0, 120);
+        if (typeof body.detail === 'string' && body.detail.trim()) patch.detail = body.detail.trim().slice(0, 4000);
+        if (typeof body.type === 'string') patch.type = type;
+        if (typeof body.locked === 'boolean') patch.locked = body.locked;
+        if (body.tier && tier !== old.tier) { patch.tier = tier; patch.locked = tier === 'foundation' ? true : (typeof body.locked === 'boolean' ? body.locked : false); patch.strength = tier === 'foundation' ? 1 : tier === 'long' ? 0.75 : Math.min(Number(old.strength), 0.7); }
+        const { data, error } = await admin.from('butler_memories').update(patch).eq('id', id).eq('owner_id', ownerId).select('*').single();
+        if (error) throw new Error(error.message);
+        await addEvent(admin, ownerId, { kind: 'memory', title: '主人在线编辑记忆', detail: `「${data.label}」· ${TIER_LABEL[normalizeTier(data.tier)]}。` });
+        return json(req, { ok: true, data });
+      }
+      const label = String(body.label ?? '').trim().slice(0, 120); const detail = String(body.detail ?? '').trim().slice(0, 4000);
+      if (label.length < 2 || detail.length < 2) return json(req, { ok: false, error: 'memory_too_short' }, 400);
+      const initialStrength = tier === 'foundation' ? 1 : tier === 'long' ? 0.75 : 0.55;
+      const { data, error } = await admin.from('butler_memories').insert({ owner_id: ownerId, type, label, detail, source: '主人在线脑图工作区添加', confidence: tier === 'short' ? 0.7 : 1, locked: tier === 'foundation', tier, strength: initialStrength }).select('*').single();
+      if (error) throw new Error(error.message);
+      await addEvent(admin, ownerId, { kind: 'memory', title: `主人新增${TIER_LABEL[tier]}`, detail: label });
+      return json(req, { ok: true, data });
+    }
+    if (action === 'memory_reinforce') {
+      const id = String(body.id ?? '');
+      const { data: old } = await admin.from('butler_memories').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle();
+      if (!old) return json(req, { ok: false, error: 'memory_not_found' }, 404);
+      const from = normalizeTier(old.tier);
+      const next = reinforceMemory(from, old.strength, Math.max(0.05, Math.min(0.25, Number(body.amount ?? 0.15))));
+      const patch: Record<string, unknown> = { tier: next.tier, strength: next.strength, reinforcement_count: Number(old.reinforcement_count ?? 0) + 1, last_reinforced_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      if (next.promoted && next.tier === 'foundation') patch.locked = true;
+      const { data, error } = await admin.from('butler_memories').update(patch).eq('id', id).eq('owner_id', ownerId).select('*').single();
+      if (error) throw new Error(error.message);
+      if (next.promoted) await addEvent(admin, ownerId, { kind: 'memory', title: `记忆进化：${TIER_LABEL[from]} → ${TIER_LABEL[next.tier]}`, detail: `「${old.label}」经过 ${Number(old.reinforcement_count ?? 0) + 1} 次强化，强度 ${next.strength.toFixed(2)}。${next.tier === 'foundation' ? '已沉淀为锁定底层记忆。' : ''}` });
+      return json(req, { ok: true, data: { memory: data, from, to: next.tier, promoted: next.promoted } });
+    }
+    if (action === 'corpus_save') {
+      const id = String(body.id ?? ''); const title = String(body.title ?? '').trim().slice(0, 160); const content = String(body.content ?? '').trim().slice(0, 80000);
+      if (title.length < 2 || content.length < 2) return json(req, { ok: false, error: 'corpus_title_or_content_too_short' }, 400);
+      const kind = ['note','method','case','excerpt','rubric'].includes(String(body.kind)) ? String(body.kind) : 'note';
+      const tags = (Array.isArray(body.tags) ? body.tags : String(body.tags ?? '').split(/[,，]/)).map((t: unknown) => String(t).trim()).filter(Boolean).slice(0, 12);
+      const patch: Record<string, unknown> = { title, kind, tags, content, source_name: String(body.source_name ?? '').slice(0, 200), status: body.status === 'archived' ? 'archived' : 'active', updated_at: new Date().toISOString() };
+      let query;
+      if (id) query = admin.from('butler_corpus_documents').update(patch).eq('id', id).eq('owner_id', ownerId).select('*').maybeSingle();
+      else query = admin.from('butler_corpus_documents').insert({ owner_id: ownerId, ...patch }).select('*').single();
+      const { data, error } = await query; if (error || !data) return json(req, { ok: false, error: error?.message ?? 'corpus_not_found' }, error ? 500 : 404);
+      await addEvent(admin, ownerId, { kind: 'memory', title: id ? '主人在线更新语料' : '主人在线上传语料', detail: `「${title}」· ${content.length} 字 · 标签 ${tags.join('、') || '无'}。` });
+      return json(req, { ok: true, data });
+    }
+    if (action === 'corpus_delete') {
+      const id = String(body.id ?? ''); if (!id) return json(req, { ok: false, error: 'missing_corpus_id' }, 400);
+      const { data, error } = await admin.from('butler_corpus_documents').update({ status: 'archived', updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId).select('id,title,status').maybeSingle();
+      if (error || !data) return json(req, { ok: false, error: 'corpus_not_found' }, 404);
+      await addEvent(admin, ownerId, { kind: 'memory', title: '主人归档语料', detail: `「${data.title}」已归档，不参与图谱显示与召回。` });
+      return json(req, { ok: true, data });
+    }
+    if (action === 'plan_generate') {
+      const planType = body.planType === 'autonomous' ? 'autonomous' : 'owner'; const goal = String(body.goal ?? '').trim().slice(0, 500); const title = String(body.title ?? '').trim().slice(0, 120);
+      if (!goal) return json(req, { ok: false, error: 'missing_plan_goal' }, 400);
+      let items = planTemplate(planType, goal); let source = 'template';
+      try {
+        const result = await callMeteredModel(admin, { ownerId, runId: `plan-${Date.now()}`, feature: '学习计划生成', maxTokens: 1300, temperature: 0.35, jsonMode: true, messages: [
+          { role: 'system', content: '你是大肥鱼的学习计划设计师。根据目标与计划类型生成5到7个可执行步骤。主人计划由主人亲自完成并交证据，强调思考、练习、复盘；自主计划由AI自主推进资料检索、整理、出题、检查效果与冻结有效策略，不得替主人完成考试或伪造学习结果。只输出JSON对象 {"items":[{"title":"动作不超过40字","detail":"完成标准与证据"}]}。不编造书名页码。' },
+          { role: 'user', content: `计划类型：${planType === 'owner' ? '主人学习计划' : '大肥鱼自主学习计划'}\n标题：${title || '未命名'}\n目标：${goal}` },
+        ] });
+        const parsed = JSON.parse(result.content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
+        const valid = normalizePlanItems(parsed?.items ?? [], 8); if (valid.length >= 3) { items = valid; source = 'model'; }
+      } catch (error) { if (!(error instanceof BudgetExceededError) && !(error instanceof MissingModelConfigError)) console.error('[butler-core] plan generation fallback', error instanceof Error ? error.message : error); }
+      return json(req, { ok: true, data: { items, source } });
+    }
+    if (action === 'plan_save') {
+      const id = String(body.id ?? ''); const now = new Date().toISOString();
+      const existing = id ? (await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle()).data : null;
+      if (id && !existing) return json(req, { ok: false, error: 'plan_not_found' }, 404);
+      const planType = existing?.plan_type ?? (body.planType === 'autonomous' ? 'autonomous' : 'owner');
+      const title = String(body.title ?? existing?.title ?? '').trim().slice(0, 120) || '未命名学习计划'; const goal = String(body.goal ?? existing?.goal ?? '').trim().slice(0, 800);
+      const status = ['draft','active','paused','completed','archived'].includes(String(body.status)) ? String(body.status) : existing?.status ?? 'draft';
+      let items = normalizePlanItems(Array.isArray(body.items) ? body.items : parsePlanSteps(body.stepsText), 24);
+      if (!items.length) items = planTemplate(planType, goal);
+      let plan;
+      if (existing) { const { data, error } = await admin.from('butler_plans').update({ title, goal, status, version: Number(existing.version) + 1, updated_at: now }).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message); plan = data; await admin.from('butler_plan_items').delete().eq('plan_id', id).eq('owner_id', ownerId); }
+      else { const { data, error } = await admin.from('butler_plans').insert({ owner_id: ownerId, plan_type: planType, title, goal, status, version: 1 }).select('*').single(); if (error) throw new Error(error.message); plan = data; }
+      const rows = items.map((it, i) => ({ plan_id: plan.id, owner_id: ownerId, position: i, title: it.title, detail: it.detail ?? '', status: it.status ?? 'pending' })); const { data: savedItems, error: itemErr } = await admin.from('butler_plan_items').insert(rows).select('*');
+      if (itemErr) throw new Error(itemErr.message);
+      await savePlanRevision(admin, ownerId, plan, savedItems ?? [], existing ? '主人在线编辑计划' : '主人创建计划');
+      await addPlanRun(admin, ownerId, plan.id, 'owner', existing ? 'plan_edited' : 'plan_created', `${planType === 'autonomous' ? '自主' : '主人'}计划「${title}」v${plan.version}，${rows.length} 步。`, 'ok', snapshotPlan(plan, savedItems ?? []));
+      return json(req, { ok: true, data: { ...plan, items: savedItems ?? [] } });
+    }
+    if (action === 'plan_set_status') {
+      const id = String(body.id ?? ''); const status = String(body.status ?? ''); if (!id || !['draft','active','paused','completed','archived'].includes(status)) return json(req, { ok: false, error: 'invalid_plan_status' }, 400);
+      const { data: plan, error } = await admin.from('butler_plans').update({ status, updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId).select('*').maybeSingle(); if (error || !plan) return json(req, { ok: false, error: 'plan_not_found' }, 404);
+      await addPlanRun(admin, ownerId, plan.id, 'owner', `plan_${status}`, `计划状态切换为 ${status}。`, status === 'paused' ? 'warn' : 'ok');
+      return json(req, { ok: true, data: plan });
+    }
+    if (action === 'plan_tick') {
+      const id = String(body.id ?? ''); const { data: plan } = await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle();
+      if (!plan) return json(req, { ok: false, error: 'plan_not_found' }, 404);
+      if (plan.plan_type !== 'autonomous' || plan.status !== 'active') return json(req, { ok: false, error: 'autonomous_plan_not_active' }, 409);
+      const { data: current } = await admin.from('butler_plan_items').select('*').eq('plan_id', id).eq('owner_id', ownerId).order('position', { ascending: true });
+      const before = normalizePlanItems((current ?? []).map((x: any) => ({ title: x.title, detail: x.detail, status: x.status }))); if (!before.length) return json(req, { ok: false, error: 'plan_has_no_items' }, 409);
+      const adv = advanceAutonomousItems(before); let after: any[] = adv.items; let updatedPlan = plan; let actionName = adv.action; let summary = adv.summary;
+      if (adv.finishedCycle && Number(plan.auto_cycles) < Number(plan.max_auto_cycles)) {
+        const cycle = Number(plan.auto_cycles) + 1; after = appendIterationItems(adv.items, cycle);
+        const { data } = await admin.from('butler_plans').update({ version: Number(plan.version) + 1, auto_cycles: cycle, updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId).select('*').single(); updatedPlan = data ?? plan;
+        await admin.from('butler_plan_items').delete().eq('plan_id', id).eq('owner_id', ownerId);
+        const rows = after.map((it, i) => ({ plan_id: id, owner_id: ownerId, position: i, title: it.title, detail: it.detail ?? '', status: it.status ?? 'pending' })); const { data: saved } = await admin.from('butler_plan_items').insert(rows).select('*'); after = saved ?? after;
+        actionName = 'cycle_iterated'; summary = `${adv.summary} 自动进入第 ${cycle} 轮复盘迁移，计划升至 v${updatedPlan.version}。`;
+        await savePlanRevision(admin, ownerId, updatedPlan, after, `自主推进：完成一轮并进入第 ${cycle} 轮迭代`);
+      } else if (adv.finishedCycle) {
+        const { data } = await admin.from('butler_plans').update({ status: 'completed', updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId).select('*').single(); updatedPlan = data ?? plan;
+        for (const it of (current ?? [])) { if (it.status !== 'done') await admin.from('butler_plan_items').update({ status: 'done', updated_at: new Date().toISOString() }).eq('id', it.id).eq('owner_id', ownerId); }
+        const { data: saved } = await admin.from('butler_plan_items').select('*').eq('plan_id', id).order('position', { ascending: true }); after = saved ?? after;
+        actionName = 'cycle_frozen'; summary = '达到自动迭代上限，计划完成并冻结当前策略，等待主人检查或回退。';
+      } else {
+        for (let i = 0; i < after.length; i++) { if (after[i].status !== before[i].status) await admin.from('butler_plan_items').update({ status: after[i].status, updated_at: new Date().toISOString() }).eq('id', current![i].id).eq('owner_id', ownerId); }
+        await admin.from('butler_plans').update({ updated_at: new Date().toISOString() }).eq('id', id).eq('owner_id', ownerId); updatedPlan = { ...plan, updated_at: new Date().toISOString() };
+      }
+      const run = await addPlanRun(admin, ownerId, id, 'autonomous', actionName, summary, 'ok', snapshotPlan(updatedPlan, after));
+      return json(req, { ok: true, data: { plan: updatedPlan, run, done: updatedPlan.status === 'completed' } });
+    }
+    if (action === 'plan_rollback') {
+      const id = String(body.id ?? ''); const targetVersion = Number(body.version); if (!id || !Number.isInteger(targetVersion)) return json(req, { ok: false, error: 'missing_plan_revision' }, 400);
+      const { data: plan } = await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle(); if (!plan) return json(req, { ok: false, error: 'plan_not_found' }, 404);
+      const { data: rev } = await admin.from('butler_plan_revisions').select('*').eq('plan_id', id).eq('owner_id', ownerId).eq('version', targetVersion).maybeSingle(); if (!rev?.snapshot) return json(req, { ok: false, error: 'revision_not_found' }, 404);
+      const snap = rev.snapshot; const items = normalizePlanItems(snap.items ?? []); if (!items.length) return json(req, { ok: false, error: 'revision_empty' }, 400);
+      const now = new Date().toISOString(); const nextVersion = Math.max(Number(plan.version), targetVersion) + 1;
+      const { data: updatedPlan, error } = await admin.from('butler_plans').update({ title: String(snap.title ?? plan.title).slice(0, 120), goal: String(snap.goal ?? plan.goal).slice(0, 800), status: ['draft','active','paused','completed','archived'].includes(snap.status) ? snap.status : 'paused', version: nextVersion, auto_cycles: Math.min(Number(plan.auto_cycles), 20), updated_at: now }).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message);
+      await admin.from('butler_plan_items').delete().eq('plan_id', id).eq('owner_id', ownerId);
+      const rows = items.map((it, i) => ({ plan_id: id, owner_id: ownerId, position: i, title: it.title, detail: it.detail ?? '', status: it.status ?? 'pending' })); const { data: saved } = await admin.from('butler_plan_items').insert(rows).select('*');
+      await savePlanRevision(admin, ownerId, updatedPlan, saved ?? [], `回退到 v${targetVersion}（生成新的 v${nextVersion}，保留全部历史）`);
+      const run = await addPlanRun(admin, ownerId, id, 'owner', 'plan_rolled_back', `从 v${plan.version} 回退到 v${targetVersion} 的快照；历史保留，新版本 v${nextVersion}。`, 'warn', snapshotPlan(updatedPlan, saved ?? []));
+      return json(req, { ok: true, data: { plan: updatedPlan, items: saved ?? [], run } });
     }
     return json(req, { ok: false, error: `unknown_action:${action}` }, 400);
   } catch (error) {

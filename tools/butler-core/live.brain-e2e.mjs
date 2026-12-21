@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+/** 线上脑图工作区受控验收：临时用户验证三层记忆进化、语料上传编辑、双轨计划、自主迭代与回退，结束即删除。 */
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+const BASE = (process.env.E2E_SUPABASE_URL ?? '').replace(/\/$/, ''); const ANON = process.env.E2E_ANON_KEY ?? ''; const SERVICE = process.env.E2E_SERVICE_ROLE_KEY ?? '';
+if (!BASE || !ANON || !SERVICE) throw new Error('MISSING_E2E_ENV');
+const EDGE = `${BASE}/functions/v1/butler-core`;
+async function http(url, { method = 'POST', headers = {}, body } = {}) { const r = await fetch(url, { method, headers: { 'content-type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(120000) }); const text = await r.text(); let data; try { data = text ? JSON.parse(text) : null; } catch { data = text; } return { status: r.status, data }; }
+async function edge(action, payload = {}, jwt = '') { return http(EDGE, { headers: { apikey: ANON, Authorization: `Bearer ${jwt || ANON}` }, body: { action, ...payload } }); }
+async function ok(action, payload = {}, jwt = '') { const r = await edge(action, payload, jwt); assert.equal(r.status, 200, `${action} HTTP ${r.status}: ${JSON.stringify(r.data).slice(0, 300)}`); assert.equal(r.data?.ok, true, `${action}: ${JSON.stringify(r.data).slice(0, 300)}`); return r.data.data; }
+const stamp = Date.now(); const email = `butler.brain.e2e.${stamp}@gmail.com`; const password = `E2e-${crypto.randomBytes(18).toString('base64url')}!9`; let userId = '';
+try {
+  const admin = { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` };
+  const created = await http(`${BASE}/auth/v1/admin/users`, { headers: admin, body: { email, password, email_confirm: true, user_metadata: { purpose: 'butler_brain_e2e_temporary' } } }); assert.ok([200,201].includes(created.status)); userId = created.data?.id || created.data?.user?.id; assert.ok(userId);
+  const login = await http(`${BASE}/auth/v1/token?grant_type=password`, { headers: { apikey: ANON }, body: { email, password } }); const jwt = login.data?.access_token; assert.ok(jwt);
+  let b = await ok('brain_bootstrap', {}, jwt); assert.ok(b.persona.values?.length >= 3); assert.equal(b.plans.length, 0); console.log('PASS 云端脑图初始化、人格价值与空状态');
+
+  const mem = await ok('memory_save', { label: '法译汉先找谓语', detail: '长句先找谓语和主干，再处理从句。', type: 'procedure', tier: 'short' }, jwt);
+  assert.equal(mem.tier, 'short'); assert.equal(Number(mem.strength), 0.55);
+  let r1 = await ok('memory_reinforce', { id: mem.id }, jwt); assert.equal(r1.to, 'short'); assert.equal(r1.promoted, false);
+  let r2 = await ok('memory_reinforce', { id: mem.id }, jwt); assert.equal(r2.from, 'short'); assert.equal(r2.to, 'long'); assert.equal(r2.promoted, true);
+  let r3 = await ok('memory_reinforce', { id: mem.id }, jwt); assert.equal(r3.from, 'long'); assert.equal(r3.to, 'foundation'); assert.equal(r3.promoted, true); assert.equal(r3.memory.locked, true);
+  await ok('memory_save', { id: mem.id, detail: '长句先找谓语和主干，再识别关系从句、分词短语与插入语，最后重组汉语语序。' }, jwt);
+  console.log('PASS 短期→长期→底层记忆进化、强度阈值、底层自动锁定、在线编辑');
+
+  const c1 = await ok('corpus_save', { title: '法译汉长句拆解方法', kind: 'method', tags: ['法译汉','长句'], content: '先找谓语，再判断修饰关系。', source_name: '自建笔记.md' }, jwt);
+  const c2 = await ok('corpus_save', { title: '待归档语料', kind: 'note', tags: '测试，临时', content: '这份稍后归档。' }, jwt);
+  const c3 = await ok('corpus_save', { id: c1.id, title: '法译汉长句拆解方法 v2', kind: 'method', tags: ['法译汉','长句','主语'], content: '先找谓语，再判断修饰关系，最后检查主语是否省略。' }, jwt); assert.equal(c3.title, '法译汉长句拆解方法 v2');
+  await ok('corpus_delete', { id: c2.id }, jwt);
+  b = await ok('brain_bootstrap', {}, jwt); assert.equal(b.corpus.filter((x) => x.status === 'active').length, 1); assert.deepEqual(b.corpus.find((x) => x.status === 'active').tags, ['法译汉','长句','主语']); console.log('PASS 在线上传、查看、编辑、标签与归档语料');
+
+  const generated = await ok('plan_generate', { title: '法语笔译冲刺', goal: '一个月内提高法译汉长句准确性', planType: 'owner' }, jwt); assert.ok(generated.items.length >= 3); console.log(`PASS 在线生成计划草案（${generated.source}，${generated.items.length} 步）`);
+  const ownerPlan = await ok('plan_save', { planType: 'owner', title: '我的冲刺计划', goal: '本周完成五个法译汉练习', status: 'active', items: [{ title: '精读一篇法译汉案例', detail: '写出三条判断依据' }, { title: '复盘错题', detail: '重写判据' }] }, jwt);
+  const rejectedTick = await edge('plan_tick', { id: ownerPlan.id }, jwt); assert.equal(rejectedTick.status, 409); assert.equal(rejectedTick.data?.error, 'autonomous_plan_not_active');
+  const auto = await ok('plan_save', { planType: 'autonomous', title: '大肥鱼自主复习策略', goal: '自主诊断薄弱点并迭代出题策略', status: 'active', items: [{ title: '扫描近期错题', detail: '生成薄弱点列表' }, { title: '生成变式练习', detail: '检查三模块覆盖' }] }, jwt);
+  const t1 = await ok('plan_tick', { id: auto.id }, jwt); assert.equal(t1.run.action, 'step_started'); assert.equal(t1.plan.version, 1);
+  const t2 = await ok('plan_tick', { id: auto.id }, jwt); assert.equal(t2.run.action, 'step_complete_next_started');
+  const t3 = await ok('plan_tick', { id: auto.id }, jwt); assert.equal(t3.run.action, 'cycle_iterated'); assert.equal(t3.plan.version, 2); assert.equal(t3.plan.auto_cycles, 1); assert.equal(t3.done, false);
+  b = await ok('brain_bootstrap', {}, jwt); let autoNow = b.plans.find((p) => p.id === auto.id); let autoItems = b.items.filter((i) => i.plan_id === auto.id); assert.equal(autoItems.length, 4); assert.equal(autoItems[0].status, 'done'); assert.equal(autoItems[2].status, 'in_progress'); assert.equal(b.runs.filter((r) => r.plan_id === auto.id).length, 4); assert.equal(b.revisions.filter((r) => r.plan_id === auto.id).length, 2); console.log('PASS 主人与自主计划隔离、自主巡航三 tick、自动复盘迭代 v2 与实时运行日志');
+  const rb = await ok('plan_rollback', { id: auto.id, version: 1 }, jwt); assert.equal(rb.plan.version, 3); b = await ok('brain_bootstrap', {}, jwt); autoNow = b.plans.find((p) => p.id === auto.id); autoItems = b.items.filter((i) => i.plan_id === auto.id); assert.equal(autoNow.version, 3); assert.equal(autoItems.length, 2); assert.ok(autoItems.every((i) => i.status === 'pending')); assert.equal(b.revisions.filter((r) => r.plan_id === auto.id).length, 3); assert.equal(b.runs.filter((r) => r.plan_id === auto.id && r.action === 'plan_rolled_back').length, 1); console.log('PASS 回退到 v1 生成新 v3，步骤恢复且 v1/v2/v3 历史与运行日志全部保留');
+} finally {
+  if (userId) { const del = await http(`${BASE}/auth/v1/admin/users/${userId}`, { method: 'DELETE', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}` } }); console.log(del.status >= 200 && del.status < 300 ? 'CLEANUP 临时脑图测试用户已删除（级联清理）' : `CLEANUP 失败 HTTP ${del.status}`); }
+}

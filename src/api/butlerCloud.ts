@@ -3,7 +3,7 @@ import type { ButlerState } from '../lib/butlerTypes';
 import { createInitialButlerState } from '../lib/butlerSeed';
 import { mapCloudSnapshot } from '../lib/butlerCloudMap';
 
-async function invoke<T = any>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+export async function invoke<T = any>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('butler-core', { body: { action, ...payload } });
   if (error) {
     let detail = error.message || 'functions_invoke_failed';
