@@ -10,8 +10,8 @@ export interface SprintPlan { totalMinutes: number; tasks: SprintTask[]; weakest
 export function buildSprintPlan(papers: RecommendPaper[], mastery: RecommendMastery[], insights: any[] = [], totalMinutes = 180): SprintPlan {
   const total = Math.max(30, Math.min(360, Math.floor(Number(totalMinutes) || 180))); const tasks: SprintTask[] = []; let cursor = 0;
   const add = (task: Omit<SprintTask, 'startMin' | 'endMin' | 'duration'> & { duration: number }) => { const duration = Math.max(1, Math.floor(task.duration)); if (cursor + duration > total) return false; tasks.push({ ...task, startMin: cursor, endMin: cursor + duration, duration }); cursor += duration; return true; };
-  const ready = papers.filter((p) => p.status === 'ready'); const weak = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned));
-  add({ id: 'diagnose-atlas', kind: 'diagnose', title: '先看失分地图：只记高频错因与判据', detail: `只看真实失分点和错题例题，不重新通读整本书。当前最弱：${weak.slice(0, 3).map((m) => `${m.title} ${m.accuracy}%`).join('、') || '暂无整卷掌握度，先做诊断卷'}。把每个错因写成一句“我下次先做什么”。`, duration: 10, required: true });
+  const ready = papers.filter((p) => p.status === 'ready'); const weak = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => (a.levelOrder ?? 1) - (b.levelOrder ?? 1) || a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned));
+  add({ id: 'diagnose-atlas', kind: 'diagnose', title: '先看失分地图：按基础→重点→重难点排序', detail: `只看真实失分点和错题例题，不重新通读整本书。当前补短顺序：${weak.slice(0, 5).map((m) => `${m.label ?? '考点'}·${m.title}(${m.accuracy}%)`).join(' → ') || '暂无整卷掌握度，先做诊断卷'}。把每个错因写成一句“我下次先做什么”。`, duration: 10, required: true });
   let used = 0;
   if (weak[0]) {
     const target = weak[0].title; const micro = ready.find((p) => p.exam_type === '错题专项' && p.analysis?.target_weak_point === target); const source = papers.find((p) => p.status === 'submitted' && Array.isArray(p.analysis?.weak_points) && p.analysis.weak_points.some((w: any) => w.title === target));

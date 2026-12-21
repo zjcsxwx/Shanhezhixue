@@ -19,3 +19,15 @@ export function buildStyleGuide(input: { tone?: string; preferences?: { label?: 
   const tone = String(input.tone ?? '').trim().slice(0, 160); const ex = (input.excerpts ?? []).filter((e) => e?.excerpt).slice(0, 2).map((e) => `《${String(e.title ?? '').slice(0, 50)}》${String(e.excerpt).slice(0, 320)}`);
   return [`人设语气基线：${tone || '温和、直接、具体，保留思考空间'}`, `主人明确表达偏好：${prefs.length ? prefs.join('；') : '暂无额外明确偏好，保持简洁、有依据、去客服腔'}`, ex.length ? `自我层表达规则摘录（仅用于组织措辞）：${ex.join(' ')}` : '', '反馈顺序：先给得分结论与一项做对的量规证据，再指出最关键的一处缺失及原因，最后给一条可立即执行的修改；若主人偏好不同（如先问再讲、少安慰多具体），以主人偏好调整顺序与口吻。', '硬边界：以上只影响讲解口吻和呈现顺序，绝不改变分数、正确答案、量规权重、掌握证据或记忆强度；只依据知识层教材与量规评分，不复述无关隐私。'].filter(Boolean).join('\n');
 }
+
+export interface KnowledgeLevel { level: 'foundation' | 'key' | 'challenge'; label: '基础考点' | '重点考点' | '重难点'; order: 1 | 2 | 3; basis: string }
+/** 稳定的难度分层：先保住可识记的基础判据，再练重点迁移，最后攻综合赏析/策略类重难点。 */
+export function classifyKnowledgePoint(input: { title?: string; summary?: string; module?: string }): KnowledgeLevel {
+  const title = String(input.title ?? ''); const text = `${title} ${input.summary ?? ''}`; const mod = String(input.module ?? '').toLowerCase();
+  const challenge = /赏析|评价|批评|策略|移植|重构|风格|修辞|审美|创造性|文学翻译|文学意象|四字格|文体/.test(title);
+  if (challenge) return { level: 'challenge', label: '重难点', order: 3, basis: '综合运用、策略选择或赏析评价，需多步迁移' };
+  const basic = /定义|概念|特征|功能|类型|历史|原则|判据|作用|分类|概述|识记|识别|要素/.test(title) || ['foundation', 'vocab', 'grammar'].includes(mod);
+  if (basic) return { level: 'foundation', label: '基础考点', order: 1, basis: '以识记、辨认和单条判据为主，适合先拿稳' };
+  if (/应用|转换|技巧|方法|处理|分析|法译|汉译|翻译/.test(text) || ['fr_zh', 'zh_fr'].includes(mod)) return { level: 'key', label: '重点考点', order: 2, basis: '常规题型中的核心操作步骤，位于基础与综合难点之间' };
+  return { level: 'foundation', label: '基础考点', order: 1, basis: '未识别到综合难点信号，按基础考点优先复习' };
+}

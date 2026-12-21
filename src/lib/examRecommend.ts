@@ -1,11 +1,11 @@
 export interface RecommendPaper { id: string; title: string; status: string; exam_type: string; created_at?: string; analysis?: any; knowledge_points?: { id: string; title: string }[] }
-export interface RecommendMastery { title: string; accuracy: number; attempts: number; earned: number; total: number; status: string }
+export interface RecommendMastery { title: string; accuracy: number; attempts: number; earned: number; total: number; status: string; level?: 'foundation' | 'key' | 'challenge'; label?: string; levelOrder?: number; basis?: string }
 export interface NextExamRecommendation { kind: 'existing_micro' | 'existing_variant' | 'generate_micro' | 'existing_paper' | 'generate_paper'; title: string; reason: string; paperId?: string; knowledgePoint?: string; accuracy?: number }
 
 /** 可解释的下一步推荐：优先最低掌握度的待巩固考点，已有同目标 ready 卷直接复用。 */
 export function recommendNextExam(papers: RecommendPaper[], mastery: RecommendMastery[]): NextExamRecommendation {
   const ready = papers.filter((p) => p.status === 'ready');
-  const weakest = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned))[0];
+  const weakest = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => (a.levelOrder ?? 1) - (b.levelOrder ?? 1) || a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned))[0];
   if (weakest) {
     const micro = ready.find((p) => p.exam_type === '错题专项' && p.analysis?.target_weak_point === weakest.title);
     if (micro) return { kind: 'existing_micro', paperId: micro.id, title: micro.title, knowledgePoint: weakest.title, accuracy: weakest.accuracy, reason: `「${weakest.title}」当前掌握度 ${weakest.accuracy}%，已有一张针对它的 3 题专项纠错微卷，直接重练，不重复消耗模型。` };
@@ -37,12 +37,12 @@ export interface NextExamOption {
 /** 生成三条由主人选择的下一步方案：单点补短、整卷迁移、教材再诊断；不自动调用模型或改动试卷。 */
 export function buildNextExamOptions(papers: RecommendPaper[], mastery: RecommendMastery[]): NextExamOption[] {
   const ready = papers.filter((p) => p.status === 'ready');
-  const weakest = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned))[0];
+  const weakest = [...mastery].filter((m) => Number(m.accuracy) < 65 && Number(m.total) > 0).sort((a, b) => (a.levelOrder ?? 1) - (b.levelOrder ?? 1) || a.accuracy - b.accuracy || (b.total - b.earned) - (a.total - a.earned))[0];
   const options: NextExamOption[] = [];
   if (weakest) {
     const micro = ready.find((p) => p.exam_type === '错题专项' && p.analysis?.target_weak_point === weakest.title);
     const source = papers.find((p) => p.status === 'submitted' && Array.isArray(p.analysis?.weak_points) && p.analysis.weak_points.some((w: any) => String(w?.title) === weakest.title));
-    options.push({ id: 'repair', badge: 'A · 精准补短', recommended: true, title: micro ? micro.title : `针对「${weakest.title}」的专项微卷`, goal: '用最短时间修正一个明确失分点，再回到整卷检验。', reason: `当前最低掌握度 ${weakest.accuracy}%（${weakest.earned}/${weakest.total} 分）：${weakest.title}。${micro ? '同目标待做微卷已存在，直接开始，不重复生成。' : source ? '可生成 3 题 20 分钟单点纠错卷。' : '暂无对应整卷失分来源，建议先做整卷。'}`, minutes: micro ? Number((micro as any).duration_minutes ?? 20) : 20, questions: micro ? (micro as any).questions?.length ?? (micro as any).questions_count ?? 3 : 3, totalScore: micro ? Number((micro as any).total_score ?? 30) : 30, action: micro ? 'open_paper' : source ? 'generate_micro' : 'open_generator', paperId: micro?.id ?? source?.id, knowledgePoint: weakest.title });
+    options.push({ id: 'repair', badge: 'A · 精准补短', recommended: true, title: micro ? micro.title : `针对「${weakest.title}」的专项微卷`, goal: `先补【${weakest.label ?? '基础考点'}】，用最短时间修正一个明确失分点，再回到整卷检验。`, reason: `按易到难排序，当前最优先补强的是${weakest.label ?? '待巩固考点'}「${weakest.title}」，掌握度 ${weakest.accuracy}%（${weakest.earned}/${weakest.total} 分）。${micro ? '同目标待做微卷已存在，直接开始，不重复生成。' : source ? '可生成 3 题 20 分钟单点纠错卷。' : '暂无对应整卷失分来源，建议先做整卷。'}`, minutes: micro ? Number((micro as any).duration_minutes ?? 20) : 20, questions: micro ? (micro as any).questions?.length ?? (micro as any).questions_count ?? 3 : 3, totalScore: micro ? Number((micro as any).total_score ?? 30) : 30, action: micro ? 'open_paper' : source ? 'generate_micro' : 'open_generator', paperId: micro?.id ?? source?.id, knowledgePoint: weakest.title });
   }
   const variants = ready.filter((p) => p.exam_type !== '错题专项' && p.id !== options[0]?.paperId);
   const variant = variants.find((p) => weakest && Array.isArray(p.analysis?.target_weak_points) && p.analysis.target_weak_points.includes(weakest.title)) ?? variants[0];
