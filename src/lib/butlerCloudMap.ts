@@ -51,7 +51,7 @@ export function mapCloudSnapshot(raw: any, fallback: ButlerState): ButlerState {
       answer: str(a.answer), submittedAt: str(a.submitted_at), localScore: a.local_score === null || a.local_score === undefined ? undefined : num(a.local_score), feedback: a.feedback && typeof a.feedback === 'object' ? a.feedback : undefined, referenceSeen: Boolean(a.reference_seen),
     };
   }
-  const practice = raw?.practice && Array.isArray(raw.practice.questions) && raw.practice.questions.length
+  const practice = raw?.practice === null ? { ...fallback.practice, title: '今日小练尚未生成', questions: [], attempts: {}, submitted: false } : raw?.practice && Array.isArray(raw.practice.questions) && raw.practice.questions.length
     ? { date: str(raw.practice.practice_date, fallback.practice.date), title: str(raw.practice.title, '今日法语笔译小练'), questions: raw.practice.questions as PracticeQuestion[], attempts, submitted: Boolean(raw.practice.submitted) }
     : fallback.practice;
   const nodes = Array.isArray(raw?.nodes) ? raw.nodes : [];

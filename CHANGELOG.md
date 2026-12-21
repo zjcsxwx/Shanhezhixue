@@ -21,6 +21,24 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 修复云端每日小练当天未生成导致无法提交、没有判分
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题
+
+- 云端 bootstrap 只读取当天 `butler_practice_sets`，当天无记录时返回 practice=null；前端映射回退到演示小练。主人作答后 `practice_submit` 查不到云端当天套题返回404 `practice_not_generated`，因而无法提交、没有评分。
+- 真实数据复核：云端此前只有2026-12-21已提交3题，2026-12-22当天无套题。独立复现覆盖小测 `exam_submit` 本身正常，200返回 submitted/得分并更新逐页。
+
+#### 修复
+
+- `butler-core bootstrap`：云端主人当天尚无小练时调用 `ensurePractice` 生成并落库，再连同 attempts 返回；模型不可用时沿用内置三模块回退。真实调用后已生成2026-12-22「AI生成·今日法语笔译小练」，4题（翻译2、赏析1、客观1），submitted=false、attempts=0。
+- `butlerCloudMap`：若服务端明确返回 practice=null（生成仍失败），不再显示不可提交的演示题冒充云端小练，改为显示「今日小练尚未生成」空态，避免再次作答后才404。
+- 隔离临时用户克隆今日小练并真实提交：`practice_submit` HTTP200，16.75秒返回 submitted=true、count4、graded4、ungraded0、earned2/total14，3条待巩固；临时用户已删除，没有改真实主人作答。
+- 全量回归、tsc0错误、Vite生产构建通过；butler-core已部署。在线页面需Vercel重建并刷新。
+
+---
+
 ### 2026-12-22 页面conductor后全量回归与真实账本复核通过
 
 **提交**：`待提交` ｜ **类型**：验证记录

@@ -629,11 +629,14 @@ if (action === 'bootstrap') {
         admin.from('butler_practice_sets').select('*').eq('owner_id', ownerId).eq('practice_date', todayShanghai()).maybeSingle(),
         admin.from('butler_local_nodes').select('id,name,status,last_seen_at,app_version').eq('owner_id', ownerId).neq('status', 'revoked').order('created_at', { ascending: false }).limit(5),
       ]);
-      let practiceWithAttempts: any = practice.data ?? null;
-      if (practice.data?.id) {
-      const { data: attemptsData } = await admin.from('butler_practice_attempts').select('question_id,answer,local_score,feedback,reference_seen,submitted_at').eq('owner_id', ownerId).eq('set_id', practice.data.id);
-        practiceWithAttempts = { ...practice.data, attempts: attemptsData ?? [] };
-      }
+ let practiceWithAttempts: any = practice.data ?? null;
+ if (practice.data?.id) {
+ const { data: attemptsData } = await admin.from('butler_practice_attempts').select('question_id,answer,local_score,feedback,reference_seen,submitted_at').eq('owner_id', ownerId).eq('set_id', practice.data.id);
+ practiceWithAttempts = { ...practice.data, attempts: attemptsData ?? [] };
+ } else {
+ // 云端主人当天尚无小练时先生成并落库，避免界面拿演示题作答后提交返回 practice_not_generated。
+ try { await ensurePractice(ownerId, admin, createId('bootstrap-practice')); const { data: freshPractice } = await admin.from('butler_practice_sets').select('*').eq('owner_id', ownerId).eq('practice_date', todayShanghai()).maybeSingle(); if (freshPractice?.id) { const { data: attemptsData } = await admin.from('butler_practice_attempts').select('question_id,answer,local_score,feedback,reference_seen,submitted_at').eq('owner_id', ownerId).eq('set_id', freshPractice.id); practiceWithAttempts = { ...freshPractice, attempts: attemptsData ?? [] }; } } catch (error) { console.error('[butler-core] bootstrap practice generation failed', error instanceof Error ? error.message : error); }
+ }
       return json(req, { ok: true, data: { settings, budget, memories: memories.data ?? [], resources: resources.data ?? [], events: events.data ?? [], messages: messages.data ?? [], approvals: approvals.data ?? [], practice: practiceWithAttempts, nodes: nodes.data ?? [], serverTime: new Date().toISOString() } });
     }
     if (action === 'command') return json(req, { ok: true, data: await handleCommand(ownerId, String(body.text ?? ''), admin) });
