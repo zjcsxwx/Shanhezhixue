@@ -23,7 +23,7 @@
 
 ### 2026-12-22 B站自主社交动作接入队列、节点执行器与审计回写（默认暂停）
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`23fe3e1` ｜ **类型**：新增
 
 - `butler-core bili_action_request`：接受 socialAction=favorite_add/comment_post/dm_send + 已核验视频 resourceId；总暂停/独立开关/收藏夹/私信allowlist/每小时评论/每日私信/重复幂等均服务端预检；仅基于已核验视频 takeaways/summary 生成评论或主人摘要私信，返回审计id+节点jobId。修正了 socialAction 与内部 action 字段冲突，错误会显式 invalid_social_action。
 - `butler-core node_submit`：bili_social_action 成功后审计写 sent + 外部 rpid/msg_key/externalId + sent_at；失败写 failed，写动作禁用自动重试避免重复外发。
