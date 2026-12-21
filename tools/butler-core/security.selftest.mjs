@@ -35,5 +35,8 @@ assert.match(report, /!isServiceRequest\(req, serviceKey\)/);
 assert.match(report, /payload\.role === 'service_role'/);
 assert.match(core, /\.eq\('status', 'pending'\)\.select\('id'\)\.maybeSingle\(\)/);
 assert.match(core, /materialize after node submit failed/);
+assert.match(core, /plan_tick_busy/);
+assert.match(core, /tick_lock_until\.is\.null,tick_lock_until\.lt\./);
+assert.match(core, /eq\('tick_lock_token', lockToken\)/);
 assert.equal(/from\('butler_budget_ledger'\)\.insert/.test(core), false, '账本只能由预算 RPC 写入');
 console.log('security selftest PASS · RLS read-only · RPC grants · failed-call accounting · cron auth · node claim lock');

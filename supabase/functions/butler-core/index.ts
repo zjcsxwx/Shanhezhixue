@@ -786,6 +786,11 @@ Deno.serve(async (req: Request) => {
       const before = normalizePlanItems((current ?? []).map((x: any) => ({ title: x.title, detail: x.detail, status: x.status, result: x.result, result_meta: x.result_meta }))); if (!before.length) return json(req, { ok: false, error: 'plan_has_no_items' }, 409);
       const { data: pendingChoice } = await admin.from('butler_plan_choices').select('id,plan_id,item_id,prompt,options,reason,status,selected_index,created_at').eq('plan_id', id).eq('owner_id', ownerId).eq('status', 'pending').order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (pendingChoice) return json(req, { ok: true, data: { plan, run: null, done: false, awaitingChoice: pendingChoice } });
+      // 30 秒短租约：网页、DSH 面板和后台定时器并发 tick 时，只有拿到租约的请求可执行模型或入队。
+      const claimAt = new Date().toISOString(); const lockToken = crypto.randomUUID();
+      const { data: claimed } = await admin.from('butler_plans').update({ updated_at: claimAt, tick_lock_until: new Date(Date.now() + 30_000).toISOString(), tick_lock_token: lockToken }).eq('id', id).eq('owner_id', ownerId).eq('status', 'active').or(`tick_lock_until.is.null,tick_lock_until.lt.${claimAt}`).select('id').maybeSingle();
+      if (!claimed) return json(req, { ok: false, error: 'plan_tick_busy' }, 409);
+      plan.updated_at = claimAt;
       // 主人计划同样自动推进，但遇到需要价值排序或路线取舍的分叉时暂停，生成 2–3 个方案交回主人选择。
       if (plan.plan_type === 'owner') {
         const activeIndex = before.findIndex((x) => x.status === 'in_progress'); const nextIndex = before.findIndex((x, i) => i > activeIndex && x.status === 'pending');
@@ -808,6 +813,7 @@ Deno.serve(async (req: Request) => {
             if (choiceErr) throw new Error(`CHOICE_CREATE:${choiceErr.message}`);
             const after = before.map((x, i) => ({ ...x, status: i === activeIndex ? 'done' : i === nextIndex ? 'blocked' : x.status })); const updatedPlan = { ...plan, updated_at: new Date().toISOString() };
             const run = await addPlanRun(admin, ownerId, id, 'owner', 'choice_requested', `完成「${before[activeIndex].title}」后检测到分叉，计划暂停等待主人选择：${choicePrompt}`, 'warn', snapshotPlan(updatedPlan, after));
+            await admin.from('butler_plans').update({ tick_lock_until: null, tick_lock_token: null }).eq('id', id).eq('owner_id', ownerId).eq('tick_lock_token', lockToken);
             return json(req, { ok: true, data: { plan: updatedPlan, run, done: false, awaitingChoice: choice } });
           }
         }
@@ -838,6 +844,7 @@ Deno.serve(async (req: Request) => {
       }
       const actor = plan.plan_type === 'autonomous' ? 'autonomous' : 'owner';
       const run = await addPlanRun(admin, ownerId, id, actor, actionName, summary, 'ok', snapshotPlan(updatedPlan, after));
+      await admin.from('butler_plans').update({ tick_lock_until: null, tick_lock_token: null }).eq('id', id).eq('owner_id', ownerId).eq('tick_lock_token', lockToken);
       return json(req, { ok: true, data: { plan: updatedPlan, run, done: updatedPlan.status === 'completed' } });
     }
     if (action === 'plan_choose') {
