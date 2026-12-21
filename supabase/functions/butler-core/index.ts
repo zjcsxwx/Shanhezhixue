@@ -12,7 +12,8 @@ import { feedbackEvidenceMemory, feedbackToSignal, mistakeEvidenceMemory, practi
 import { advanceAutonomousItems, appendIterationItems, normalizePlanItems, normalizeTier, parsePlanSteps, planTemplate, reinforceMemory, snapshotPlan, TIER_LABEL } from '../_shared/brainCore.ts';
 import { buildCorpusContext, selectCorpusExcerpts } from '../_shared/corpusRecall.ts';
 import { selectRelevantMemories } from '../_shared/memoryRecall.ts';
-import { buildStyleGuide } from '../_shared/learningLoops.ts';
+import { buildStyleGuide, classifyKnowledgePoint } from '../_shared/learningLoops.ts';
+import { deriveStudyTasks, nudgeSummary } from '../_shared/studyTasks.ts';
 
 const DEFAULT_GOAL = { title: '法语笔译理论与实践考试', examDate: '', dailyMinutes: 40, currentLevel: '法语专业在读' };
 const MODULE_WORDS: Record<string, string> = { 法译汉: 'fr_zh', 汉译法: 'zh_fr', 翻译赏析: 'appreciation', 赏析: 'appreciation', 基础巩固: 'foundation' };
@@ -537,7 +538,41 @@ if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
 let ownerId = await ownerFromRequest(req, admin);
 if (!ownerId) { const token = bearer(req); let isService = token === serviceKey; if (!isService && token.split('.').length === 3) { try { const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); isService = payload?.role === 'service_role'; } catch {} } if (isService) ownerId = String(body.ownerId ?? Deno.env.get('BUTLER_OWNER_ID') ?? ''); }
 if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
-    if (action === 'bootstrap') {
+if (action === 'study_tasks_sync' || action === 'study_tasks_list') {
+  let tasks: any[] = [];
+  if (action === 'study_tasks_sync') {
+    const [{ data: papers }, { data: docs }, { data: pageRows }, { data: existing }] = await Promise.all([
+      admin.from('butler_exam_papers').select('id,title,status,exam_type,duration_minutes,total_score,earned_score,submitted_at,questions,knowledge_points,analysis').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(60),
+      admin.from('butler_corpus_documents').select('id,title').eq('owner_id', ownerId).eq('layer', 'knowledge').eq('status', 'active'),
+      admin.from('butler_textbook_pages').select('doc_id,page_no').eq('owner_id', ownerId).limit(5000),
+      admin.from('butler_study_tasks').select('id').eq('owner_id', ownerId).limit(1),
+    ]);
+    const masteryMap = new Map<string, any>();
+    for (const p of papers ?? []) { if (p.status !== 'submitted') continue; const qs = Array.isArray(p.questions) ? p.questions : [], ps = Array.isArray(p.knowledge_points) ? p.knowledge_points : [], gs = Array.isArray(p.analysis?.grades) ? p.analysis.grades : []; for (const g of gs) { if (g.score === null || g.score === undefined) continue; const q = qs.find((x: any) => x.id === g.questionId); if (!q) continue; const kp = ps.find((k: any) => k.id === q.knowledgePointId); const title = String(kp?.title ?? q.type); const cur = masteryMap.get(title) ?? { title, summary: String(kp?.summary ?? ''), module: String(kp?.module ?? ''), earned: 0, total: 0 }; cur.earned += Number(g.score) || 0; cur.total += Number(g.maxScore) || Number(q.maxScore) || 0; masteryMap.set(title, cur); } }
+    const mastery = [...masteryMap.values()].map((m) => { const lv = classifyKnowledgePoint(m); return { ...m, ...lv, levelOrder: lv.order, accuracy: Math.round((m.earned / Math.max(1, m.total)) * 100) }; });
+    const coveragePages = (docs ?? []).map((d: any) => { const indexed = (pageRows ?? []).filter((r: any) => r.doc_id === d.id).length; return { docId: d.id, title: d.title, uncoveredPages: indexed, preparedPages: 0 }; });
+    const seeds = deriveStudyTasks({ papers: papers ?? [], mastery, pages: coveragePages });
+    if (seeds.length) await admin.from('butler_study_tasks').upsert(seeds.map((s) => ({ owner_id: ownerId, ...s })), { onConflict: 'owner_id,task_kind,linked_type,linked_id', ignoreDuplicates: true });
+    const { data: all } = await admin.from('butler_study_tasks').select('*').eq('owner_id', ownerId).order('priority', { ascending: true }).order('created_at', { ascending: true });
+    for (const t of all ?? []) { if (t.linked_type !== 'paper' || ['done','skipped'].includes(t.status)) continue; const paper = (papers ?? []).find((p: any) => p.id === t.linked_id); if (!paper) continue; if (paper.status === 'submitted') await admin.from('butler_study_tasks').update({ status: 'done', progress: 1, completed_at: paper.submitted_at ?? new Date().toISOString(), evidence: { ...(t.evidence ?? {}), paper_status: 'submitted', earned_score: paper.earned_score ?? null, mastered_by: 'real_exam_submission' }, updated_at: new Date().toISOString() }).eq('id', t.id).eq('owner_id', ownerId); else if (paper.status === 'archived') await admin.from('butler_study_tasks').update({ status: 'skipped', evidence: { ...(t.evidence ?? {}), paper_status: 'archived' }, updated_at: new Date().toISOString() }).eq('id', t.id).eq('owner_id', ownerId); }
+    const { data: fresh } = await admin.from('butler_study_tasks').select('*').eq('owner_id', ownerId).order('priority', { ascending: true }).order('created_at', { ascending: true }); tasks = fresh ?? [];
+  } else { const { data } = await admin.from('butler_study_tasks').select('*').eq('owner_id', ownerId).order('priority', { ascending: true }).order('created_at', { ascending: true }); tasks = data ?? []; }
+  return json(req, { ok: true, data: { tasks, nudge: nudgeSummary(tasks), syncedAt: new Date().toISOString(), rule: '打开/计时/到期不完成任务；只有真实提交或主人手动确认才完成。手动完成不改变分数、掌握度或记忆强度。' } });
+}
+if (action === 'study_task_update') {
+  const id = String(body.id ?? ''); const op = String(body.op ?? ''); if (!id || !['start','snooze','complete','skip','reopen'].includes(op)) return json(req, { ok: false, error: 'invalid_task_update' }, 400);
+  const { data: old } = await admin.from('butler_study_tasks').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle(); if (!old) return json(req, { ok: false, error: 'task_not_found' }, 404);
+  const now = new Date(); const patch: Record<string, unknown> = { updated_at: now.toISOString() };
+  if (op === 'start') { if (old.status !== 'done') { patch.status = 'in_progress'; patch.progress = Math.max(0.05, Number(old.progress ?? 0)); } }
+  if (op === 'snooze') patch.due_at = new Date(now.getTime() + Math.max(5, Math.min(1440, Number(body.minutes) || 30)) * 60_000).toISOString();
+  if (op === 'complete') { patch.status = 'done'; patch.progress = 1; patch.completed_at = now.toISOString(); patch.evidence = { ...(old.evidence ?? {}), manual_completion: true, manual_note: String(body.note ?? '').slice(0, 300), mastery_effect: 'none' }; }
+  if (op === 'skip') { patch.status = 'skipped'; patch.evidence = { ...(old.evidence ?? {}), skipped_note: String(body.note ?? '').slice(0, 300) }; }
+  if (op === 'reopen') { patch.status = 'pending'; patch.progress = 0; patch.completed_at = null; }
+  const { data: updated, error } = await admin.from('butler_study_tasks').update(patch).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message);
+  await addEvent(admin, ownerId, { kind: 'plan', title: `学习任务更新：${old.title}`, detail: `操作 ${op}；${op === 'complete' ? '主人手动确认，仅完成计划，不计为掌握证据。' : op === 'start' ? '开始学习，进度证据仍待真实提交。' : op === 'snooze' ? '已延后提醒。' : op === 'skip' ? '已跳过。' : '已重新打开。'}` });
+  return json(req, { ok: true, data: updated });
+}
+if (action === 'bootstrap') {
       const settings = await ensureSettings(ownerId, admin);
       const budget = await budgetSnapshot(admin, ownerId);
       const [memories, resources, events, messages, approvals, practice, nodes] = await Promise.all([

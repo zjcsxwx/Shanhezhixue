@@ -8,6 +8,7 @@ import { useSession } from '../context/SessionContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import BrainWorkspace from '../components/BrainWorkspace';
+import StudyNudge from '../components/StudyNudge';
 import ExamStudio from '../components/ExamStudio';
 import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
@@ -394,8 +395,9 @@ export default function ButlerPage() {
     setTab('overview');
   };
 
-  return (
-    <div className="min-h-screen bg-bgLight text-textDark pb-16">
+return (
+<div className="min-h-screen bg-bgLight text-textDark pb-16">
+<StudyNudge cloudMode={cloudMode} onOpen={(task) => { if (task.task_kind === 'exam_paper' || task.task_kind === 'micro_drill' || task.task_kind === 'recall') { setTab('practice'); window.setTimeout(() => { if (task.linked_type === 'paper' && task.linked_id) window.dispatchEvent(new CustomEvent('dafeiyu:open-paper', { detail: task.linked_id })); else window.setTimeout(() => document.getElementById('exam-paper-lab')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); }, 160); } else if (task.task_kind === 'video_watch') { setTab('resources'); } else { setTab('brain'); } }} />
       <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-borderSoft shadow-sm">
         <div className="max-w-[1500px] mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

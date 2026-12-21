@@ -67,6 +67,11 @@ export async function submitPracticeCloud(answers: Record<string, { answer: stri
   return invoke('practice_submit', { answers: Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, a.answer])) });
 }
 
+export interface StudyTask { id: string; title: string; task_kind: string; linked_type?: string | null; linked_id?: string | null; difficulty?: string; priority?: number; estimated_minutes?: number; due_at?: string | null; status: string; progress?: number; evidence?: Record<string, unknown>; source?: string }
+export async function syncStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge: { pending: number; due: number; today: number; minutes: number; top: StudyTask[] }; syncedAt: string; rule: string }> { return invoke('study_tasks_sync', {}); }
+export async function listStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge: { pending: number; due: number; today: number; minutes: number; top: StudyTask[] }; syncedAt: string; rule: string }> { return invoke('study_tasks_list', {}); }
+export async function updateStudyTaskCloud(input: { id: string; op: 'start'|'snooze'|'complete'|'skip'|'reopen'; minutes?: number; note?: string }): Promise<StudyTask> { return invoke('study_task_update', input); }
+
 export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
   return invoke('node_register', { name, appVersion: 'web-0.1.0' });
 }

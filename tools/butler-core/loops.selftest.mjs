@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildStyleGuide, classifyKnowledgePoint, parseTextbookPages, reviewSchedule } from '../../supabase/functions/_shared/learningLoops.ts';
+import { deriveStudyTasks, nudgeSummary } from '../../supabase/functions/_shared/studyTasks.ts';
 const parsed = parseTextbookPages('【第 1 页】\n词语与语境\n【第 3 页】\n翻译需要理解\n【第 3 页】\n重复页忽略');
 assert.deepEqual(parsed.map((p) => p.page_no), [1, 3]); assert.match(parsed[1].content, /翻译需要理解/);
 assert.deepEqual(parseTextbookPages('没有页标记的短文本'), []);
@@ -20,4 +21,7 @@ const levels = {
 assert.equal(levels.basicType.level, 'foundation'); assert.equal(levels.basicFeature.level, 'foundation'); assert.equal(levels.strategy.level, 'challenge'); assert.equal(levels.imagery.level, 'challenge'); assert.equal(levels.key.level, 'key');
 assert.equal(levels.modifier.level, 'foundation', '标题是功能/识记类时不应被摘要里的“评价”误判为赏析重难点');
 assert.ok(levels.basicType.order < levels.key.order && levels.key.order < levels.strategy.order, '难度顺序必须是基础→重点→重难点');
+const seeds = deriveStudyTasks({ papers: [{ id: 'p1', title: '变式整卷', status: 'ready', exam_type: '教材卷', duration_minutes: 90, total_score: 100, questions: [{}] }, { id: 'p2', title: '专项微卷', status: 'ready', exam_type: '错题专项', duration_minutes: 20, total_score: 30, questions: [{}, {}, {}], analysis: { target_weak_point: '四字格' } }], mastery: [{ title: '四字格', accuracy: 0, earned: 0, total: 30, level: 'challenge' }, { title: '基础类型', accuracy: 40, earned: 10, total: 25, level: 'foundation' }], pages: [{ docId: 'd1', title: '教材 · 测试教材', uncoveredPages: 10 }] });
+assert.equal(seeds.filter((t) => t.task_kind === 'exam_paper' || t.task_kind === 'micro_drill').length, 2); assert.ok(seeds.find((t) => t.title === '教材还债：《测试教材》剩余 10 页').status === 'awaiting_evidence'); assert.ok(seeds.filter((t) => t.task_kind === 'recall').every((t) => t.status === 'awaiting_owner')); assert.ok(seeds.findIndex((t) => t.task_kind === 'textbook_pages') < seeds.findIndex((t) => t.task_kind === 'micro_drill'));
+const nudge = nudgeSummary(seeds.map((t, i) => ({ ...t, id: String(i) }))); assert.equal(nudge.pending, 5); assert.equal(nudge.top.length, 3); assert.ok(nudge.minutes > 0);
 console.log('learning loops PASS · page index parse · spaced schedule read-only passage of time · self-layer style with rubric boundary');
