@@ -21,6 +21,17 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 视频全文核验门禁：四条元数据视频先隔离
+
+**提交**：`4ebe202` ｜ **类型**：修复
+
+- 新迁移 `20261222000200_video_verification.sql`：资源表新增 verification_status、transcript/source/language/chars、media_duration_sec、coverage、sha256、verified_at、error；现有4条视频全部设 `unverified`、`is_public=false`。数据库 CHECK 禁止未核验资源公开。
+- `butlerCloudMap` 个人资源列表仅保留 PDF 教材或 `verification_status=verified` 的视频，四条元数据视频暂时从学习资源界面隐藏，避免猜测摘要冒充已核验内容。
+- 真实只读字幕探测：BV14z4y1U7kt 单P4357秒，AI中文字幕1876段22530字、最后时间4353.3秒，覆盖99.9%；BV1XE411G72P 共28讲21998秒，默认仅第一讲字幕473段5088字、最后1034.9秒，只覆盖整课约4.7%，必须补全其余分P或ASR后才可核验；另两条无可用字幕，需要音频全文转写。
+- 已应用迁移；未将任何视频标记 verified，未生成全文摘要，未公开。后续转写、逐条正文总结与可选公开仍待完成。
+
+---
+
 ### 2026-12-22 学习任务事实源与劝学弹窗（总体计划阶段1）
 
 **提交**：`510bc3a` ｜ **类型**：新增
