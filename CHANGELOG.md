@@ -21,6 +21,28 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-21 修复 DSH 桌面自定义协议访问 Edge Functions 的 CORS
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题或背景
+
+回环来源放行后插件仍报 `Failed to fetch`。检查 DSH desktop 本地会话存储确认实际页面来源是 Electron 自定义协议 `dsh-app://app`；Supabase Auth 对任意来源放行所以登录成功，Edge Functions 仍未把它列入允许来源。
+
+#### 变更内容
+
+- `_shared/http.ts` 在回环 HTTP 与显式站点来源之外精确允许 `dsh-app://app`，其他自定义或外部来源继续不获授权；部署 `butler-core`。
+
+#### 验证方式
+
+- 安全回归通过；线上 OPTIONS：`dsh-app://app` 回显自身，回环 HTTP 回显自身，`https://evil.example` 只收到生产站点来源。已登录会话点击同步即可，无需重启。
+
+#### 回滚方式
+
+恢复 `_shared/http.ts` 上一版并重新部署。
+
+---
+
 ### 2026-12-21 修复 DSH 回环来源访问 Edge Functions 的 CORS
 
 **提交**：`30aea33` ｜ **类型**：修复
