@@ -23,7 +23,7 @@
 
 ### 2026-12-22 教材还债流水线启动：逐页摘要、难度概念与检查题，prepared 与已测分离
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`ec07ca8` ｜ **类型**：新增
 
 - 新迁移 `20261222000300_page_prep.sql`：页表增加 prep_status、section_title、summary、concepts、checkpoints、difficulty_profile、prepared_at、prep_model/ledger、prep_error。`prepared` 仅表示内容经模型准备并结构核验，不等于用户已测掌握。
 - `exam-core` 新增 `coverage_debt_status`、`coverage_debt_page`：逐页读原文，经预算网关生成60–180字总结、带逐字原文证据的概念与基础/重点/重难点标签、至少一道四选一客观题＋一道主观题（答案/量规/分值）；证据短引必须包含在对应页原文，缺项/JSON/内容不合规标 failed 并保留错误，不写入覆盖。
