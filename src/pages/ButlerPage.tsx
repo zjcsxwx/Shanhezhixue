@@ -9,6 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import BrainWorkspace from '../components/BrainWorkspace';
 import StudyNudge from '../components/StudyNudge';
+import BiliAutopilotPanel from '../components/BiliAutopilotPanel';
 import ExamStudio from '../components/ExamStudio';
 import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, requestResourcePublishCloud, resourceStatusCloud, submitPracticeCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
 import {
@@ -580,6 +581,8 @@ return (
               </div>
             </div>
           )}
+
+          {tab === 'resources' && cloudMode && <div className="max-w-[1200px] mx-auto px-4"><BiliAutopilotPanel /></div>}
 
           {tab === 'practice' && (
             <div className="animate-fade-in max-w-4xl">

@@ -72,6 +72,10 @@ export async function syncStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge
 export async function listStudyTasksCloud(): Promise<{ tasks: StudyTask[]; nudge: { pending: number; due: number; today: number; minutes: number; top: StudyTask[] }; syncedAt: string; rule: string }> { return invoke('study_tasks_list', {}); }
 export async function updateStudyTaskCloud(input: { id: string; op: 'start'|'snooze'|'complete'|'skip'|'reopen'; minutes?: number; note?: string }): Promise<StudyTask> { return invoke('study_task_update', input); }
 export async function requestResourcePublishCloud(resourceId: string): Promise<{ id?: string; alreadyPublic?: boolean }> { return invoke('resource_request_publish', { resourceId }); }
+export interface BiliAutomationRules { paused: boolean; search_enabled: boolean; transcribe_enabled: boolean; favorite_enabled: boolean; comment_enabled: boolean; dm_enabled: boolean; favorite_media_id?: string | null; dm_allowlist: string[]; max_comments_hour: number; max_dms_day: number; updated_at?: string }
+export interface BiliSocialAction { id: string; action_type: string; target_bvid?: string; target_mid?: string; status: string; external_id?: string; error?: string; content?: string; sent_at?: string; created_at: string }
+export async function biliAutomationGetCloud(): Promise<{ rules: BiliAutomationRules; configured: boolean; actions: BiliSocialAction[]; note: string }> { return invoke('bili_automation_get', {}); }
+export async function biliAutomationSaveCloud(input: Record<string, unknown>): Promise<BiliAutomationRules> { return invoke('bili_automation_save', input); }
 
 export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
   return invoke('node_register', { name, appVersion: 'web-0.1.0' });

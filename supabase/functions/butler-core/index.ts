@@ -597,6 +597,23 @@ if (action === 'bili_action_request') {
   const { data: job, error: je } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_social_action', payload: { auditId: audit.id, action: kind, bvid: res.bvid, content, mid, favoriteMediaId: rules.favorite_media_id } }).select('id').single(); if (je) { await admin.from('butler_social_actions').update({ status: 'failed', error: je.message }).eq('id', audit.id); throw new Error(je.message); }
   return json(req, { ok: true, data: { queued: true, jobId: job.id, actionId: audit.id, action: kind, contentPreview: content.slice(0, 120) } });
 }
+if (action === 'bili_automation_get') {
+  const [{ data: rules }, { data: actions }] = await Promise.all([
+    admin.from('butler_bili_automation_rules').select('*').eq('owner_id', ownerId).maybeSingle(),
+    admin.from('butler_social_actions').select('id,action_type,target_bvid,target_mid,status,external_id,error,content,sent_at,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(30),
+  ]);
+  const defaults = { owner_id: ownerId, search_enabled: false, transcribe_enabled: false, favorite_enabled: false, comment_enabled: false, dm_enabled: false, paused: true, favorite_media_id: '', dm_allowlist: [], comment_style: 'helpful_summary', max_comments_hour: 3, max_dms_day: 5 };
+  return json(req, { ok: true, data: { rules: rules ?? defaults, configured: Boolean(rules), actions: actions ?? [], note: '默认暂停。启用后仅对已核验视频执行规则允许的动作；Cookie 永不离开本机节点。' } });
+}
+if (action === 'bili_automation_save') {
+  const bool = (v: unknown) => v === true; const allow = (Array.isArray(body.dmAllowlist) ? body.dmAllowlist : String(body.dmAllowlist ?? '').split(/[,\s，]+/)).map((x: unknown) => String(x).trim()).filter((x: string) => /^\d+$/.test(x)).slice(0, 30);
+  const favorite = String(body.favoriteMediaId ?? '').trim(); if (favorite && !/^\d+$/.test(favorite)) return json(req, { ok: false, error: 'invalid_favorite_media_id' }, 400);
+  const row = { owner_id: ownerId, search_enabled: bool(body.searchEnabled), transcribe_enabled: bool(body.transcribeEnabled), favorite_enabled: bool(body.favoriteEnabled), comment_enabled: bool(body.commentEnabled), dm_enabled: bool(body.dmEnabled), paused: body.paused !== false, favorite_media_id: favorite || null, dm_allowlist: allow, comment_style: 'helpful_summary', max_comments_hour: Math.max(1, Math.min(20, Number(body.maxCommentsHour) || 3)), max_dms_day: Math.max(1, Math.min(50, Number(body.maxDmsDay) || 5)), updated_at: new Date().toISOString() };
+  if (row.favorite_enabled && !row.favorite_media_id) return json(req, { ok: false, error: 'favorite_folder_required_when_enabled' }, 400);
+  const { data, error } = await admin.from('butler_bili_automation_rules').upsert(row, { onConflict: 'owner_id' }).select('*').single(); if (error) throw new Error(error.message);
+  await addEvent(admin, ownerId, { kind: 'plan', title: `B站自主互动规则${row.paused ? '已暂停' : '已启用'}`, detail: `收藏 ${row.favorite_enabled ? '开' : '关'}、评论 ${row.comment_enabled ? '开' : '关'}、私信 ${row.dm_enabled ? '开' : '关'}；评论上限${row.max_comments_hour}/时，私信上限${row.max_dms_day}/日，私信允许名单${allow.length}人。`, status: 'warn' });
+  return json(req, { ok: true, data });
+}
 if (action === 'bootstrap') {
       const settings = await ensureSettings(ownerId, admin);
       const budget = await budgetSnapshot(admin, ownerId);
