@@ -886,7 +886,14 @@ if (action === 'bootstrap') {
       await addPlanRun(admin, ownerId, plan.id, 'owner', `plan_${status}`, `计划状态切换为 ${status}。`, status === 'paused' ? 'warn' : 'ok');
       return json(req, { ok: true, data: plan });
     }
-    if (action === 'plan_tick') {
+if (action === 'plan_owner_confirm') {
+  const id = String(body.planId ?? body.id ?? ''); const itemId = String(body.itemId ?? ''); const note = String(body.note ?? '').trim(); if (!id || !itemId || note.length < 4) return json(req, { ok: false, error: 'plan_confirmation_note_required' }, 400);
+  const { data: plan } = await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle(); if (!plan || plan.plan_type !== 'owner') return json(req, { ok: false, error: 'owner_plan_not_found' }, 404);
+  const { data: item } = await admin.from('butler_plan_items').select('*').eq('id', itemId).eq('plan_id', id).eq('owner_id', ownerId).maybeSingle(); if (!item) return json(req, { ok: false, error: 'plan_item_not_found' }, 404); if (item.status === 'done') return json(req, { ok: true, data: { item, alreadyDone: true } }); if (item.result_meta?.linkedTaskId) return json(req, { ok: false, error: 'linked_task_requires_real_evidence' }, 409);
+  const meta = { ...(item.result_meta ?? {}), ownerVerified: true, ownerConfirmedAt: new Date().toISOString(), evidencePolicy: 'owner_note_only', masteryEffect: 'none' }; const { data: updated, error } = await admin.from('butler_plan_items').update({ status: 'done', result: note.slice(0, 1200), result_meta: meta, updated_at: new Date().toISOString() }).eq('id', itemId).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message);
+  const { data: all } = await admin.from('butler_plan_items').select('*').eq('plan_id', id).eq('owner_id', ownerId).order('position'); const run = await addPlanRun(admin, ownerId, id, 'owner', 'owner_confirmed_step', `主人确认步骤「${item.title}」已完成：${note.slice(0, 160)}。仅确认计划，不改变成绩或掌握。`, 'ok', snapshotPlan(plan, all ?? [])); return json(req, { ok: true, data: { item: updated, run } });
+}
+if (action === 'plan_tick') {
       const id = String(body.id ?? ''); const { data: plan } = await admin.from('butler_plans').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle();
       if (!plan) return json(req, { ok: false, error: 'plan_not_found' }, 404);
       if (plan.status !== 'active') return json(req, { ok: false, error: 'plan_not_active' }, 409);

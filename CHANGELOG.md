@@ -21,6 +21,17 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 主人显式确认步骤接口；真实测评任务无法被手动确认绕过
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- `butler-core plan_owner_confirm`：主人可用不少于4字的具体证据说明确认普通计划步骤；写 item.result、result_meta.ownerVerified/ownerConfirmedAt/evidencePolicy=owner_note_only/masteryEffect=none，记录 owner_confirmed_step 运行快照；已done幂等；不改变成绩、掌握或记忆。
+- 绑定共享任务（如真实清偿小测）的步骤一律返回409 `linked_task_requires_real_evidence`，手动文字确认不可绕过；仅真实提交后任务done且非manual_completion允许计划tick推进。
+- 真实云端调用验证：对真实主人计划第一步提交文字确认，HTTP409、状态确认前pending、确认后仍pending，无伪造完成。
+- 后台定时conductor与前端计划步骤确认控件仍未实现；本轮仅后端能力与真实防绕过验证，不宣称全自动双轨已完成。
+
+---
+
 ### 2026-12-22 主人计划真实证据门禁：第一步绑定清偿小测共享任务
 
 **提交**：`2c61801` ｜ **类型**：修复
