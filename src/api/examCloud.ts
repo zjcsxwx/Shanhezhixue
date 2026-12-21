@@ -4,7 +4,8 @@ export interface ExamPoint { id: string; title: string; summary: string; module:
 export interface ExamGrade { questionId: string; score: number|null; maxScore: number; objective: boolean; verdict: string; feedback: string }
 export interface ExamPaper { id: string; title: string; exam_type: string; duration_minutes: number; status: string; blueprint: { type: string; count: number; score: number; objective: boolean }[]; source_docs: { id: string; title: string; kind: string }[]; knowledge_points: ExamPoint[]; questions: ExamQuestion[]; answers: Record<string,string>; analysis: any; total_score: number; earned_score: number; created_at: string; submitted_at?: string }
 export interface ExamDoc { id: string; title: string; kind: string; tags?: string[]; updated_at: string }
-export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string }
+export interface ExamInsight { title: string; occurrences: number; avgErrorRate: number; advice: string[]; papers: string[]; examples: { question_id: string; paper: string; why_wrong: string; correct_approach: string; variant_hint: string }[] }
+export interface ExamBootstrap { papers: ExamPaper[]; docs: ExamDoc[]; defaultBlueprint: string; insights?: ExamInsight[] }
 async function invoke<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabase.functions.invoke('exam-core', { body: { action, ...payload } });
   if (error) { let msg = error.message; try { const ctx = (error as any).context; if (ctx) { const b = await ctx.clone().json().catch(() => null); if (b?.error) msg = String(b.error); } } catch {} throw new Error(msg); }

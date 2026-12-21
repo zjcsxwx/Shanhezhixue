@@ -2,9 +2,24 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { bearer, corsHeaders, createId, json, readJsonBody } from '../_shared/http.ts';
 import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
 import { fallbackAnalysis, gradeObjective, parseBlueprint, validateExamPayload, type ExamQuestion, type GradeRow } from '../_shared/examCore.ts';
+import { normalizeTier, reinforceMemory, TIER_LABEL } from '../_shared/brainCore.ts';
 
 const DEFAULT_BLUEPRINT = '单项选择|4|5|客观\n名词解释|2|10|主观\n法译汉|1|20|主观\n汉译法|1|20|主观\n译文赏析|1|20|主观';
 function cleanJson(raw: string) { return JSON.parse(raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()); }
+
+async function reinforceExamMemory(admin: any, ownerId: string, title: string, diagnosis: string, advice: string, paperId: string) {
+  const label = `待巩固：${String(title).slice(0, 64)}`; const now = new Date().toISOString();
+  const { data: existing } = await admin.from('butler_memories').select('*').eq('owner_id', ownerId).eq('type', 'learning').eq('label', label).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+  const fresh = `试卷诊断：${diagnosis} 复习建议：${advice}`;
+  if (!existing) { await admin.from('butler_memories').insert({ owner_id: ownerId, type: 'learning', label, detail: fresh.slice(0, 1200), source: '试卷错题诊断 · 自动沉淀为短期记忆', source_ref: { source: 'exam_paper', paperId }, confidence: 0.82, tier: 'short', strength: 0.55, reinforcement_count: 1, last_reinforced_at: now }); return { created: true, promoted: false, tier: 'short' }; }
+  const from = normalizeTier(existing.tier); const next = reinforceMemory(from, existing.strength, 0.08);
+  const detail = from === 'foundation' ? existing.detail : `${existing.detail}\n最近证据（${now.slice(0, 10)}）：${fresh}`.slice(-4000);
+  const patch: Record<string, unknown> = { detail, tier: next.tier, strength: next.strength, reinforcement_count: Number(existing.reinforcement_count ?? 0) + 1, last_reinforced_at: now, updated_at: now };
+  if (next.promoted && next.tier === 'foundation') patch.locked = true;
+  await admin.from('butler_memories').update(patch).eq('id', existing.id).eq('owner_id', ownerId);
+  if (next.promoted) await admin.from('butler_events').insert({ owner_id: ownerId, run_id: createId('exam-memory'), kind: 'memory', title: `试卷证据强化记忆进化：${TIER_LABEL[from]} → ${TIER_LABEL[next.tier]}`, detail: `「${existing.label}」累计 ${Number(existing.reinforcement_count ?? 0) + 1} 次证据，强度 ${next.strength.toFixed(2)}。`, status: 'ok' });
+  return { created: false, promoted: next.promoted, from, to: next.tier, tier: next.tier };
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
@@ -23,7 +38,10 @@ Deno.serve(async (req) => {
         admin.from('butler_corpus_documents').select('id,title,kind,tags,updated_at,metadata').eq('owner_id', ownerId).eq('status', 'active').order('updated_at', { ascending: false }).limit(100),
       ]);
       if (error) throw new Error(error.message);
-      return json(req, { ok: true, data: { papers: papers ?? [], docs: docs ?? [], defaultBlueprint: DEFAULT_BLUEPRINT } });
+      const weakMap = new Map<string, any>(); const seenPaper = new Set<string>();
+      for (const p of papers ?? []) { if (p.status !== 'submitted') continue; for (const w of (Array.isArray(p.analysis?.weak_points) ? p.analysis.weak_points : [])) { const title = String(w?.title ?? '').trim(); if (!title) continue; const key = title; const cur = weakMap.get(key) ?? { title, occurrences: 0, rateSum: 0, advice: new Set<string>(), papers: new Set<string>(), examples: [] as any[] }; const unique = `${p.id}:${title}`; if (!seenPaper.has(unique)) { cur.occurrences++; cur.rateSum += Number(w.error_rate) || 0; cur.papers.add(p.title); seenPaper.add(unique); } if (w.review_advice) cur.advice.add(String(w.review_advice)); for (const m of (Array.isArray(p.analysis?.mistake_examples) ? p.analysis.mistake_examples : [])) if (String(m.knowledge_point || '') === title && cur.examples.length < 3) cur.examples.push({ question_id: m.question_id, paper: p.title, why_wrong: m.why_wrong, correct_approach: m.correct_approach, variant_hint: m.variant_hint }); weakMap.set(key, cur); } }
+      const insights = [...weakMap.values()].map((x) => ({ title: x.title, occurrences: x.occurrences, avgErrorRate: Math.round(x.rateSum / x.occurrences), advice: [...x.advice].slice(0, 3), papers: [...x.papers], examples: x.examples })).sort((a, b) => b.occurrences - a.occurrences || b.avgErrorRate - a.avgErrorRate).slice(0, 12);
+      return json(req, { ok: true, data: { papers: papers ?? [], docs: docs ?? [], defaultBlueprint: DEFAULT_BLUEPRINT, insights } });
     }
     if (action === 'exam_generate') {
       const title = String(body.title ?? '').trim().slice(0, 120) || '法语笔译阶段试卷'; const examType = String(body.examType ?? '').trim().slice(0, 80) || '法语笔译综合';
@@ -89,7 +107,7 @@ Deno.serve(async (req) => {
       analysis = { ...analysis, grades };
       const earned = grades.reduce((n, g) => n + Number(g.score ?? 0), 0); const now = new Date().toISOString();
       const { data: updated, error } = await admin.from('butler_exam_papers').update({ answers, analysis, earned_score: earned, status: 'submitted', submitted_at: now }).eq('id', id).eq('owner_id', ownerId).select('*').single(); if (error) throw new Error(error.message);
-      for (const w of (Array.isArray(analysis.weak_points) ? analysis.weak_points : []).slice(0, 8)) if (w?.title) { const label = `待巩固：${String(w.title).slice(0, 48)}`; await admin.from('butler_profile_signals').delete().eq('owner_id', ownerId).eq('kind', 'level').eq('label', label).eq('confirmed', false); await admin.from('butler_profile_signals').insert({ owner_id: ownerId, kind: 'level', label, detail: `试卷《${paper.title}》${w.diagnosis ?? ''} ${w.review_advice ?? ''}`.slice(0, 500), confidence: 0.82, confirmed: false, evidence_ref: { source: 'exam_paper', paperId: id, errorRate: w.error_rate ?? null } }); }
+      for (const w of (Array.isArray(analysis.weak_points) ? analysis.weak_points : []).slice(0, 8)) if (w?.title) { const label = `待巩固：${String(w.title).slice(0, 48)}`; await admin.from('butler_profile_signals').delete().eq('owner_id', ownerId).eq('kind', 'level').eq('label', label).eq('confirmed', false); await admin.from('butler_profile_signals').insert({ owner_id: ownerId, kind: 'level', label, detail: `试卷《${paper.title}》${w.diagnosis ?? ''} ${w.review_advice ?? ''}`.slice(0, 500), confidence: 0.82, confirmed: false, evidence_ref: { source: 'exam_paper', paperId: id, errorRate: w.error_rate ?? null } }); await reinforceExamMemory(admin, ownerId, String(w.title), String(w.diagnosis ?? ''), String(w.review_advice ?? ''), id); }
       await admin.from('butler_events').insert({ owner_id: ownerId, run_id: createId('exam'), kind: 'practice', title: `完成试卷：${paper.title}`, detail: `得分 ${earned}/${grades.reduce((n, g) => n + g.maxScore, 0)}；识别 ${(analysis.weak_points ?? []).length} 个易错点，生成 ${(analysis.mistake_examples ?? []).length} 个错题例题。`, status: 'ok' });
       return json(req, { ok: true, data: updated });
     }
