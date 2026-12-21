@@ -12,7 +12,12 @@
  *
  * 人物设定：内置「大肥鱼」学生（与 dafeiyu 配置包 persona 同源），
  * 其余角色按前端传来的 bio 作为行为指南。
+ *
+ * 计量：模型调用统一经 _shared/modelGateway.ts，课堂提问也进入主人预算账本。
+ * 需要 Supabase secrets：SILICONFLOW_API_KEY；若使用匿名访客，还需 BUTLER_OWNER_ID。
  */
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -135,34 +140,36 @@ Deno.serve(async (req: Request) => {
 
   const apiUrl = (Deno.env.get('SILICONFLOW_API_URL') ?? DEFAULT_API_URL).trim();
   const model = (Deno.env.get('SILICONFLOW_MODEL') ?? DEFAULT_MODEL).trim();
+  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  if (!supabaseUrl || !serviceKey) {
+    console.error('[ai-tutor] 缺少 Supabase 服务端环境，无法计量课堂模型调用');
+    return jsonResponse({ questions: [], error: 'missing_supabase_env' }, 200);
+  }
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  let ownerId = (Deno.env.get('BUTLER_OWNER_ID') ?? '').trim();
+  const auth = req.headers.get('Authorization') ?? '';
+  if (auth.toLowerCase().startsWith('bearer ')) {
+    const { data } = await admin.auth.getUser(auth.slice(7).trim());
+    if (data?.user?.id) ownerId = data.user.id;
+  }
+  if (!ownerId) {
+    // 课堂调用必须有预算归属；匿名调用需由部署者配置 BUTLER_OWNER_ID，默认不为匿名流量烧额度。
+    return jsonResponse({ questions: [], error: 'owner_not_resolved' }, 200);
+  }
 
   try {
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        max_tokens: 600,
-        messages: [
-          { role: 'system', content: buildSystemPrompt({ ...reqBody, personas }) },
-          { role: 'user', content: `老师的语音转文字内容："${transcript.substring(0, 2000)}"` },
-        ],
-      }),
+    const result = await callMeteredModel(admin, {
+      ownerId,
+      runId: `ai-tutor-${crypto.randomUUID()}`,
+      feature: '课堂 AI 学生',
+      model, apiUrl, apiKey, temperature: 0.4, maxTokens: 600,
+      messages: [
+        { role: 'system', content: buildSystemPrompt({ ...reqBody, personas }) },
+        { role: 'user', content: `老师的语音转文字内容："${transcript.substring(0, 2000)}"` },
+      ],
     });
-
-    if (!response.ok) {
-      const errText = await response.text();
-      console.error(`[ai-tutor] 上游 HTTP ${response.status}: ${errText.substring(0, 400)}`);
-      return jsonResponse({ questions: [], error: `upstream_${response.status}` }, 200);
-    }
-
-    const data = await response.json();
-    const content: string = data?.choices?.[0]?.message?.content ?? '';
-    const cleaned = content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    const cleaned = result.content;
     const start = cleaned.indexOf('[');
     const end = cleaned.lastIndexOf(']');
     if (start === -1 || end < start) {
@@ -189,7 +196,15 @@ Deno.serve(async (req: Request) => {
 
     return jsonResponse({ questions });
   } catch (error) {
+    if (error instanceof BudgetExceededError) {
+      console.warn('[ai-tutor] 预算已到线，保持安静', error.reason);
+      return jsonResponse({ questions: [], error: 'budget_exceeded' }, 200);
+    }
+    if (error instanceof MissingModelConfigError) {
+      console.error('[ai-tutor] 缺少 SILICONFLOW_API_KEY');
+      return jsonResponse({ questions: [], error: 'missing_api_key' }, 200);
+    }
     console.error('[ai-tutor] 请求失败', error);
-    return jsonResponse({ questions: [], error: 'network' }, 200);
+    return jsonResponse({ questions: [], error: 'model_gateway_failed' }, 200);
   }
 });

@@ -1,0 +1,68 @@
+import { supabase } from '../lib/supabase';
+import type { ButlerState } from '../lib/butlerTypes';
+import { createInitialButlerState } from '../lib/butlerSeed';
+import { mapCloudSnapshot } from '../lib/butlerCloudMap';
+
+async function invoke<T = any>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('butler-core', { body: { action, ...payload } });
+  if (error) {
+    let detail = error.message || 'functions_invoke_failed';
+    try {
+      const ctx = (error as unknown as { context?: Response }).context;
+      if (ctx) {
+        const body = await ctx.clone().json().catch(() => null);
+        if (body?.error) detail = String(body.error);
+      }
+    } catch { /* 保留原始错误消息 */ }
+    throw new Error(detail);
+  }
+  if (!data?.ok) throw new Error(String(data?.error ?? 'butler_core_error'));
+  return data.data as T;
+}
+
+/** 云端模式只会在已登录且 butler-core 已部署时可成功初始化；失败由调用方保留本地演示。 */
+export async function bootstrapButlerCloud(): Promise<{ state: ButlerState; raw: any }> {
+  const raw = await invoke<any>('bootstrap');
+  return { state: mapCloudSnapshot(raw, createInitialButlerState()), raw };
+}
+
+export async function commandButlerCloud(text: string): Promise<{ reply: string; changed?: boolean; approval_id?: string }> {
+  const result = await invoke<any>('command', { text });
+  return { reply: String(result?.reply ?? ''), changed: Boolean(result?.changed), approval_id: result?.approval_id };
+}
+
+export async function decideButlerCloud(id: string, approve: boolean): Promise<{ ok: boolean; message: string }> {
+  return invoke('decide', { id, approve });
+}
+
+export async function refreshLearningCloud(): Promise<{ id: string; status: string }> {
+  return invoke('refresh_learning');
+}
+
+export async function generatePracticeCloud(force = false): Promise<{ id: string; source: string; count?: number }> {
+  return invoke('generate_practice', { force });
+}
+
+export async function resourceStatusCloud(id: string, status: 'new' | 'saved' | 'done'): Promise<void> {
+  await invoke('resource_status', { id, status });
+}
+
+export async function updatePersonaCloud(persona: ButlerState['persona']): Promise<ButlerState['persona']> {
+  return invoke('update_persona', { persona });
+}
+
+export async function addMemoryCloud(detail: string, type: 'preference' | 'procedure' = 'preference'): Promise<void> {
+  await invoke('add_memory_direct', { detail, type });
+}
+
+export async function updateMemoryCloud(id: string, patch: { label?: string; detail?: string; locked?: boolean }): Promise<void> {
+  await invoke('update_memory_direct', { id, patch });
+}
+
+export async function deleteMemoryCloud(id: string): Promise<void> {
+  await invoke('delete_memory_direct', { id });
+}
+
+export async function submitPracticeCloud(answers: Record<string, { answer: string }>): Promise<{ submitted: boolean; count: number }> {
+  return invoke('practice_submit', { answers: Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, a.answer])) });
+}

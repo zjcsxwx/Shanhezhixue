@@ -2,7 +2,8 @@ name: daily-report
 
 # 每天北京时间 08:00（UTC 00:00）生成前一天的日报。
 # 函数是幂等的：同一天已生成过就返回旧的，不会重复烧钱。
-# 这里用的是前端包里本来就公开的 anon key，不需要额外配置 secret。
+# 安全：daily-report 只接受 service_role JWT；匿名 anon key 无法再触发生成。
+# 需要 GitHub Actions secret：SUPABASE_SERVICE_ROLE_KEY（项目 service_role key）。
 # 手动补跑：Actions 页面选这个 workflow → Run workflow。
 
 on:
@@ -19,8 +20,8 @@ jobs:
           set -euo pipefail
           code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST \
             "https://cmquextmgrbmdimhvsfe.supabase.co/functions/v1/daily-report" \
-            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtcXVleHRtZ3JibWRpbWh2c2ZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyNDQwMDEsImV4cCI6MjA4NjgyMDAwMX0.6xu3KawTBo481pt2gv4JdoVWJzIBOAxaYT5tHlJbR9I" \
-            -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtcXVleHRtZ3JibWRpbWh2c2ZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyNDQwMDEsImV4cCI6MjA4NjgyMDAwMX0.6xu3KawTBo481pt2gv4JdoVWJzIBOAxaYT5tHlJbR9I" \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             -H "Content-Type: application/json" \
             -d '{}')
           echo "HTTP $code"

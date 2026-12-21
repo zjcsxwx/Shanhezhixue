@@ -1,15 +1,17 @@
 /**
  * 每日日报（服务端）：统计前一天的教学数据，用大肥鱼的口吻写成日报，写进 daily_reports。
  *
- * 调用方式（service_role 令牌，定时任务触发）：
+ * 调用方式（仅 service_role 令牌，由 GitHub Actions secret 提供）：
  *   POST /functions/v1/daily-report   body: { "date": "2026-11-20" }  // date 可省略，默认昨天
  *
  * 依赖（Supabase 自动注入）：
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
  * 额外密钥：
- *   SILICONFLOW_API_KEY（与 ai-tutor 共用，已设置）
+ *   SILICONFLOW_API_KEY（与 ai-tutor 共用）、BUTLER_OWNER_ID（站点主人 UUID，用于预算归属）
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { bearer } from '../_shared/http.ts';
+import { BudgetExceededError, callMeteredModel, MissingModelConfigError } from '../_shared/modelGateway.ts';
 
 const corsHeaders: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -86,6 +88,14 @@ Deno.serve(async (req: Request) => {
   if (!supabaseUrl || !serviceKey) {
     return jsonResponse({ error: 'missing_supabase_env' }, 500);
   }
+  if (bearer(req) !== serviceKey) {
+    return jsonResponse({ error: 'service_role_required' }, 401);
+  }
+  const ownerId = (Deno.env.get('BUTLER_OWNER_ID') ?? '').trim();
+  if (!ownerId) {
+    console.error('[daily-report] 缺少 BUTLER_OWNER_ID，无法归属预算账本');
+    return jsonResponse({ error: 'missing_butler_owner_id' }, 500);
+  }
 
   let targetDate = yesterdayInShanghai();
   let force = false;
@@ -154,27 +164,19 @@ Deno.serve(async (req: Request) => {
   try {
     const apiUrl = (Deno.env.get('SILICONFLOW_API_URL') ?? DEFAULT_API_URL).trim();
     const model = (Deno.env.get('SILICONFLOW_MODEL') ?? DEFAULT_MODEL).trim();
-    const response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        max_tokens: 900,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-      }),
+    const result = await callMeteredModel(supabase, {
+      ownerId, runId: `daily-report-${targetDate}`, feature: '站点管理员日报',
+      model, apiUrl, apiKey, temperature: 0.7, maxTokens: 900,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
     });
-    if (response.ok) {
-      const data = await response.json();
-      body = (data?.choices?.[0]?.message?.content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-    } else {
-      console.error('[daily-report] 模型调用失败', response.status, (await response.text()).substring(0, 300));
-    }
+    body = result.content;
   } catch (error) {
-    console.error('[daily-report] 模型请求异常', error);
+    if (error instanceof BudgetExceededError) console.warn('[daily-report] 预算到线，使用纯数据日报', error.reason);
+    else if (error instanceof MissingModelConfigError) console.warn('[daily-report] 未配置模型，使用纯数据日报');
+    else console.error('[daily-report] 模型网关失败，使用纯数据日报', error instanceof Error ? error.message : error);
   }
 
   if (!body) {

@@ -16,7 +16,10 @@ interface SessionContextType {
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
-  const [currentPage, setCurrentPage] = useState('home');
+  const [currentPage, setCurrentPage] = useState(() => {
+    const page = new URLSearchParams(window.location.search).get('page');
+    return page || 'home';
+  });
   const [topic, setTopic] = useState('');
   const [sessionData, setSessionData] = useState<any>(null);
   const [watchSessionId, setWatchSessionId] = useState<string | null>(null);

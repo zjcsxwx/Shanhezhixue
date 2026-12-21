@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {
+  buildPracticeMessages, buildSummaryMessages, classifyCandidate, fallbackPracticeSet, fallbackSummary,
+  rankCandidates, validatePracticePayload,
+} from '../../supabase/functions/_shared/learningCore.ts';
+
+const raw = [
+  { bvid: 'BV1aaaaaaaaa', title: '法语笔译：法译汉长句拆解三步法', creator: 'A', durationMinutes: 14, description: '先找主干再调整语序', keyword: '法语笔译 法译汉' },
+  { bvid: 'BV1bbbbbbbbb', title: '汉译法时态配合：主从复合句怎么处理', creator: 'B', durationMinutes: 18, description: '汉法对比与搭配', keyword: '法语笔译 汉译法' },
+  { bvid: 'BV1ccccccccc', title: '法语翻译赏析：两版译本对比与归化策略', creator: 'C', durationMinutes: 12, description: '译文对比与译者选择', keyword: '法语翻译赏析' },
+  { bvid: 'BV1ddddddddd', title: '法语听力入门', creator: 'D', durationMinutes: 10, description: '日常对话', keyword: '法语' },
+  { bvid: 'BV1eeeeeeeee', title: '法语笔译带货广告', creator: 'E', durationMinutes: 2, description: '优惠券', keyword: '法语笔译' },
+];
+assert.equal(classifyCandidate(raw[0]).module, 'fr_zh');
+assert.equal(classifyCandidate(raw[1]).module, 'zh_fr');
+assert.equal(classifyCandidate(raw[2]).module, 'appreciation');
+assert.equal(classifyCandidate(raw[3]), null, '泛法语听力不应进入笔译资源');
+assert.equal(classifyCandidate(raw[4]), null, '广告噪声应过滤');
+const ranked = rankCandidates(raw);
+assert.equal(ranked.length, 3);
+assert.equal(new Set(ranked.map((x) => x.module)).size, 3);
+assert.equal(rankCandidates(raw, { onlyModule: 'zh_fr' }).length, 1);
+assert.equal(rankCandidates([...raw, { ...raw[0] }]).filter((x) => x.bvid === raw[0].bvid).length, 1, '同 BV 去重');
+const summary = fallbackSummary(ranked[0], '法语笔译理论与实践考试');
+assert.equal(summary.evidence, 'metadata');
+assert.match(summary.summary, /元数据/);
+assert.equal(summary.takeaways.length, 3);
+const prompt = buildSummaryMessages(ranked[0], '法语笔译理论与实践考试');
+assert.match(prompt[1].content, /不可信公开元数据开始/);
+assert.match(prompt[0].content, /禁止编造/);
+
+const fallback = fallbackPracticeSet();
+assert.equal(validatePracticePayload({ questions: fallback }).length, 4);
+assert.deepEqual(validatePracticePayload({ questions: fallback.filter((q) => q.module === 'zh_fr') }), [], '必须覆盖三模块');
+assert.deepEqual(validatePracticePayload({ questions: [{ module: 'fr_zh', kind: 'objective', prompt: 'bad objective', reference: 'x', rubric: ['r'], options: ['only one'] }, ...fallback.slice(1)] }), [], '客观题选项不足应整组拒绝');
+const generatedPrompt = buildPracticeMessages('法语笔译理论与实践考试', ['时态配合易错']);
+assert.match(generatedPrompt[0].content, /AI生成/);
+assert.match(generatedPrompt[1].content, /时态配合易错/);
+console.log(`learning-core selftest PASS · ${ranked.length} ranked modules · metadata-only summaries · practice schema enforced`);

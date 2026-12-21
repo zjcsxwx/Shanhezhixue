@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.app.json"
+    "typecheck": "tsc --noEmit -p tsconfig.app.json",
+    "test:butler": "node tools/bili-node/selftest.mjs && node tools/bili-node/bridge.mjs --selftest && node tools/butler-core/selftest.mjs && node tools/butler-core/gateway.selftest.mjs && node tools/butler-core/learning.selftest.mjs && node tools/butler-core/cloudmap.selftest.mjs && node tools/butler-core/security.selftest.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.97.0",

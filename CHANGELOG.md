@@ -21,13 +21,43 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
-### 新增
+### 2026-12-21 大肥鱼 AI 学习第二大脑 · B 站优先本地 MVP 纵切
 
-- 2026-11-08 更新《更新计划.md》至 v5（工作区根目录，纯文档）：改为按需求提出顺序编号 1–6，补充分项挂在需求 6 下，取消重要性分级，优先级仅作建议
+**提交**：`待提交` ｜ **类型**：新增（本地可运行纵切，尚未部署云端迁移）
 
-### 修复
+#### 问题或背景
 
-- （待填）
+网站版大肥鱼已有 `ai-tutor` 与 `daily-report` 两个按固定提示词生成的角色函数，缺少统一人格、记忆、画像、每日学习闭环、可观测驾驶舱与 token 治理。用户指定外部内容源先做 B 站，连接方式参考 `dsh-bili-whale`，知乎本轮不做。
+
+#### 变更内容
+
+- **驾驶舱**：新增 `src/pages/ButlerPage.tsx`，首页顶栏增加「大肥鱼」入口；支持 `?page=butler` 直达。八个区域覆盖今日计划、实时事件、资源总结、三模块练习、受控对话、独立人格与记忆、B 站节点说明、token 预算与安全清单；数据保存在浏览器 `localStorage`，明确标注本地演示。
+- **领域引擎**：新增 `src/lib/butlerTypes.ts`、`butlerSeed.ts`、`butlerEngine.ts`。实现暂停恢复、按模块采集、token 降额即时生效、提额二次确认、记忆增删确认、目标重排确认、公开分享确认、学习包刷新、练习提交与本地客观题判分。
+- **B 站只读节点原型**：新增 `tools/bili-node/`。参考 `dsh-bili-whale` 的本机凭据、WBI 签名、收藏夹定位与请求节流经验，独立实现 headless 只读适配：`nav`、收藏夹列表与条目、视频检索、视频信息、可选字幕。无任何评论、私信、动态、弹幕、点赞、投币、关注或收藏写入方法；日志脱敏、日/时预算、412/429/风控码退避。知乎不接入。
+- **云端数据层草案**：新增 `supabase/migrations/20261221000000_create_dafeiyu_second_brain.sql`，包含人格版本、记忆、画像信号、资源、每日包、练习、消息、事件、审批、预算账本、本机节点、连接任务、B 站快照、消息渠道占位与 RLS/Realtime。
+- **云端网关与内核**：新增 `supabase/functions/_shared/modelGateway.ts`、`_shared/http.ts` 与 `butler-core/index.ts`。模型调用采用原子预算预留、实际 usage 结算、失败记账；内核提供 bootstrap、受控指令、二次确认执行、节点注册、只读任务领取与回传；迁移补充仅 service_role 可执行的预算 RPC 与审批/账本保护。
+- **节点出站桥**：`tools/bili-node/bridge.mjs` 使用独立节点令牌轮询 `butler-core`，只执行 `bili_favorites_sync` / `bili_discover`，回传脱敏结果；失败退避、零写入。
+- **云端学习流水线**：新增 `_shared/learningCore.ts` 并在 `butler-core` 接通。`bili_discover` 回传后自动做笔译域过滤、三模块分类、去重排序；逐条经统一网关生成总结，预算不足/密钥缺失时降级为明确标注的元数据卡；写入资源与每日包，再生成三模块练习（模型输出需通过 schema 校验，否则用受控内置题库）。收藏同步的派生兴趣信号写入画像表。新增主人动作 `refresh_learning`、`generate_practice`、`pipeline_candidates`。
+- **现有大肥鱼功能接入治理**：`ai-tutor` 改为经统一网关调用，课堂提问进入「课堂 AI 学生」预算账户；按用户 JWT 归属主人，匿名访客需部署 `BUTLER_OWNER_ID`，预算到线时保持安静。`daily-report` 改为只接受 `service_role` Bearer，拒绝公开 anon key 触发；模型调用进入「站点管理员日报」账户，预算不足/无密钥时回退纯数据日报。GitHub Actions 改用 `SUPABASE_SERVICE_ROLE_KEY` secret。
+- **驾驶舱云端接入**：新增 `src/api/butlerCloud.ts`、`src/lib/butlerCloudMap.ts`。已登录用户打开驾驶舱时尝试 `butler-core.bootstrap`，成功后切换「云端已连接」并订阅 `butler_events/resources/messages/pending_approvals` Realtime 变更；暂停/恢复、刷新学习任务、自然语言指令与确认卡由云端权威处理，云端异常时提示且不在本地偷改预算。真实 B 站资源卡使用官方 iframe 嵌入，无嵌入地址时降级原站链接。函数未部署或未登录时保留明确标注的本地演示模式。
+- **云端全功能动作**：`butler-core` 新增 `resource_status`、`update_persona`（保存版本）、`add_memory_direct`、`update_memory_direct`、`delete_memory_direct`、`practice_submit`（保存作答、客观题判分、开放题仅标记已提交）；`bootstrap` 返回练习作答记录。驾驶舱云端的资源完成/收藏、人格保存、记忆添加/锁定/删除、练习提交全部路由服务端并刷新，不再只改本地状态；练习输入过程保留为未提交草稿，提交后由云端持久化。
+- **安全复核加固**：迁移将 RLS 从客户端 `owner_all` 收紧为仅本人 `SELECT`，业务写入统一经 `service_role` Edge；预算预留/结算把 `failed` 与超时/无效响应的保守估算计入日、月上限，防止失败重试绕过预算；`node_poll` 增加乐观锁防止并发重复领任务；节点回传后的流水线异常单独记录，不回滚已保存的候选快照；供应商 JSON mode 改为 `BUTLER_JSON_MODE=true` 才发送，默认依赖提示词约束避免不兼容导致全部降级。
+- **测试入口**：`package.json` 增加 `npm run test:butler`；新增 Node 自测覆盖预算确认、暂停恢复、模块约束、记忆遗忘、目标变更、练习判分、脱敏、读写能力边界、限流、画像证据、节点桥任务白名单、网关 token/JSON 纯逻辑与学习候选筛选/练习校验。
+
+#### 涉及文件
+
+- 修改：`src/App.tsx`、`src/context/SessionContext.tsx`、`src/pages/HomePage.tsx`、`package.json`、`CHANGELOG.md`
+- 新增：`src/lib/butlerTypes.ts`、`src/lib/butlerSeed.ts`、`src/lib/butlerEngine.ts`、`src/pages/ButlerPage.tsx`、`tools/bili-node/*`、`tools/butler-core/selftest.mjs`、`supabase/migrations/20261221000000_create_dafeiyu_second_brain.sql`、`docs/DAFEIYU_SECOND_BRAIN.md`
+
+#### 验证方式
+
+- `npm run test:butler`：七组自测通过，新增安全回归检查组；前端生产构建通过，新模块无类型错误；`ai-tutor`、`daily-report`、`butler-core` 经 esbuild 语法打包通过。
+- `npm run build`：生产构建成功；新文件无类型错误，仓库原有 21 条 typecheck 历史错误未增加。
+- 尚未部署验证：需上线迁移并设置 Edge secrets `BUTLER_OWNER_ID`、`SILICONFLOW_API_KEY`；GitHub Actions 需配置 `SUPABASE_SERVICE_ROLE_KEY`，否则原日报定时任务会被 401/500 拒绝。前端云端模式已完成代码接入，需真实部署后做端到端验收。
+
+#### 回滚方式
+
+恢复上述修改文件到 `bb86211`，删除新增文件与目录即可；不影响现有 `ai-tutor`、`daily-report` 线上行为。
 
 ---
 

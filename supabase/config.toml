@@ -14,3 +14,8 @@ verify_jwt = true
 #   supabase functions deploy daily-report
 [functions.daily-report]
 verify_jwt = true
+
+# 大肥鱼第二大脑云端内核（主人 JWT；本机节点用独立令牌并随请求带 anon apikey）
+# 部署：supabase functions deploy butler-core
+[functions.butler-core]
+verify_jwt = true

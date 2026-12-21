@@ -1,0 +1,23 @@
+{
+  "mode": "read_only",
+  "bridge": {
+    "edge_url": "",
+    "node_name": "我的 B 站只读节点",
+    "poll_interval_ms": 15000
+  },
+  "guard": {
+    "min_gap_ms": 1500,
+    "read_hourly": 180,
+    "read_daily": 600
+  },
+  "collect": {
+    "max_folders": 3,
+    "favorites_page_size": 20,
+    "search_keywords": [
+      "法语笔译 法译汉",
+      "法语笔译 汉译法",
+      "法语 翻译赏析 译本对比"
+    ]
+  },
+  "forbidden_actions": ["comment", "dm", "dynamic", "danmaku", "like", "coin", "follow", "favorite-write"]
+}

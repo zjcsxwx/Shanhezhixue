@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Mic, PlayCircle, Video, MessageCircle, Clock, Loader2, Globe, User, Star, Heart, Flame, Compass, Bell, Tag, LayoutGrid, Search, GraduationCap, Sparkles, ChevronRight, Brain, Trophy, Target, Zap, X, AlertCircle } from 'lucide-react';
+import { BookOpen, Mic, PlayCircle, Video, MessageCircle, Clock, Loader2, Globe, User, Star, Heart, Flame, Compass, Bell, Tag, LayoutGrid, Search, GraduationCap, Sparkles, ChevronRight, Brain, Trophy, Target, Zap, X, AlertCircle, Fish } from 'lucide-react';
 import { useSession } from '../context/SessionContext';
 import { supabase } from '../lib/supabase';
 import { calculateScore } from '../lib/aiQuestions';
@@ -98,6 +98,14 @@ export default function HomePage() {
           <span className="font-bold text-xl tracking-wide text-textDark">山河大学</span>
         </div>
         <div className="flex items-center gap-3 md:gap-4">
+          <button
+            onClick={() => navigate('butler')}
+            className="flex items-center gap-2 bg-deepBlue hover:bg-accent text-white px-3 md:px-4 py-2 rounded-full transition-all text-sm font-bold shadow-soft"
+            title="大肥鱼 AI 学习第二大脑"
+          >
+            <Fish className="w-4 h-4 md:w-5 md:h-5" />
+            <span className="hidden sm:inline">大肥鱼</span>
+          </button>
           <button onClick={() => navigate('notifications')} className="relative p-2 text-textLight hover:text-accent hover:bg-lightPink rounded-full transition-all">
             <Bell className="w-5 h-5 md:w-6 md:h-6" />
             {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-softOrange rounded-full animate-pulse border-2 border-white"></span>}
