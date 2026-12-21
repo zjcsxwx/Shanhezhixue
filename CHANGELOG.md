@@ -23,7 +23,7 @@
 
 ### 2026-12-22 主人显式确认步骤接口；真实测评任务无法被手动确认绕过
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`0656a08` ｜ **类型**：新增
 
 - `butler-core plan_owner_confirm`：主人可用不少于4字的具体证据说明确认普通计划步骤；写 item.result、result_meta.ownerVerified/ownerConfirmedAt/evidencePolicy=owner_note_only/masteryEffect=none，记录 owner_confirmed_step 运行快照；已done幂等；不改变成绩、掌握或记忆。
 - 绑定共享任务（如真实清偿小测）的步骤一律返回409 `linked_task_requires_real_evidence`，手动文字确认不可绕过；仅真实提交后任务done且非manual_completion允许计划tick推进。
