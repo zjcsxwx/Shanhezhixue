@@ -4,6 +4,8 @@
 
 PDF 在本机由 `tools/corpus-import/import_pdf_textbooks.py` 提取可读文字，经 `upload-dumped.mjs` 写入私人 `butler_corpus_documents`，标签含「教材、笔译理论与实践、PDF导入」，`metadata.origin=local_pdf_textbook`。已上传七份指定教材，共 205 页、约 5.34 万可读字符。扫描图片型 PDF 需另接 OCR。
 
+七份教材同时登记为 `butler_resources` 文档学习资源：`format=note / evidence=full`，保存真实页数、提取字符数、摘要与使用建议，来源为本人上传 PDF。学习资源页以「PDF 教材 · 全文入库」标识展示，详情说明全文用途，支持标记学完并一键跳转练习与试卷。原文保存在私人语料表，资源表只保存摘要与定位元数据。
+
 ## 生成流程
 
 `exam-core` 读取本人 active 教材、题型蓝图与文字节选。蓝图每行「题型｜题数｜每题分值｜客观/主观」，最多 7 份教材、40 道题。模型先提取带完整教材标题、摘要与原文短引的知识点，再按蓝图命题；若某教材未出现考点，只对缺失教材补提一次，仍缺失则以 `exam_knowledge_coverage_incomplete` 拒绝。所有题型必须在试卷中出现，题目包含参考答案、分项量规、知识点关联与分值。
