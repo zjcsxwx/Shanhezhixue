@@ -23,7 +23,7 @@
 
 ### 2026-12-22 自主计划检索步骤服从规则总暂停与搜索开关
 
-**提交**：`待提交` ｜ **类型**：修复
+**提交**：`a3b9f32` ｜ **类型**：修复
 
 - `executeAutonomousStep` 的检索/筛选分支此前会直接排队 bili_discover，绕过自主互动规则。本提交先读取 `butler_bili_automation_rules`：无规则、paused=true 或 search_enabled=false 时返回 blocked_by_automation_rules，明确未排队、未访问外部、未伪造结果；只有主人保存并明确启用搜索才允许入队只读检索。
 - 对收藏/评论/私信写动作仍保持各自独立开关与默认暂停；自主计划不会因为激活就自动外发。搜索仅使用只读发现队列，新候选仍 unverified 隔离。
