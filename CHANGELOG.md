@@ -23,7 +23,7 @@
 
 ### 2026-12-22 教材覆盖清偿小测：逐页检查题可真实作答，提交后回写逐页掌握
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`db65c89` ｜ **类型**：新增
 
 - 新迁移 `20261222000500_page_mastery.sql`：页表增加 test_status(untested/weak/mastered)、test_accuracy、last_tested_at，与 prep_status 内容准备分离。
 - `exam-core coverage_quiz_generate`：从账本中 `status=prepared` 的未测页取检查题（不调用模型），每页一题四选一，生成 ready小测；知识点绑定、教材原文依据、页码引用 sourceDocId/sourcePageNo保留，默认每本一批10页。
