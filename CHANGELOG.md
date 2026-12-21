@@ -23,7 +23,7 @@
 
 ### 2026-12-22 计划页面接入普通步骤显式证据确认
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`ed71e96` ｜ **类型**：新增
 
 - `brainCloud.planOwnerConfirmCloud` 调用已部署 `plan_owner_confirm`；BrainWorkspace PlanCard 对主人计划、未完成、非 blocked 且没有 linkedTaskId 的普通步骤显示「用具体说明确认完成」按钮，点击要求输入不少于4字说明，保存为 owner note evidence，不改成绩/掌握。
 - 绑定真实任务的步骤（例如主人计划第一步覆盖清偿小测）不显示手动确认按钮；即使直接调用后端也返回409，仍须真实提交。
