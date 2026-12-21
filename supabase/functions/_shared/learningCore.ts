@@ -141,7 +141,7 @@ export function validatePracticePayload(payload: any): GeneratedPracticeQuestion
     }
     modules.add(module); out.push(q);
   }
-  if (out.length < 4) return [];
+  if (out.length !== 4) return [];
   if (!modules.has('fr_zh') || !modules.has('zh_fr') || !modules.has('appreciation')) return [];
   if (!out.some((q) => q.kind === 'objective')) return [];
   return out;

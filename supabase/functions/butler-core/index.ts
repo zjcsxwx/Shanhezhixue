@@ -364,22 +364,26 @@ async function ensurePractice(ownerId: string, admin: SupabaseClient, runId: str
     admin.from('butler_profile_signals').select('label,detail').eq('owner_id', ownerId).eq('kind', 'level').eq('confirmed', false).order('updated_at', { ascending: false }).limit(8),
   ]);
   const weakPoints = [...(weak ?? []), ...(weakSignals ?? [])].map((m: any) => `${m.label}：${m.detail}`).slice(0, 12);
-  let questions = fallbackPracticeSet(); let usedModel = false; let usage = { promptTokens: 0, completionTokens: 0 };
-  try {
-    const result = await callMeteredModel(admin, {
-      ownerId, runId, feature: '练习生成', maxTokens: 1800, temperature: 0.3, jsonMode: true,
-      messages: buildPracticeMessages(settings.goal?.title ?? DEFAULT_GOAL.title, weakPoints),
-    });
-    const parsed = JSON.parse(result.content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim());
-    const valid = validatePracticePayload(parsed);
-    if (valid.length) { questions = valid as any; usedModel = true; usage = result.usage; }
-  } catch (error) {
-    if (!(error instanceof BudgetExceededError) && !(error instanceof MissingModelConfigError)) console.error('[butler-core] practice generation failed, fallback', error instanceof Error ? error.message : error);
+  let questions = fallbackPracticeSet(); let usedModel = false; let usage = { promptTokens: 0, completionTokens: 0 }; let parseRetry = 0; let lastBadPractice = ''; let failureNote = '';
+  const baseMessages = buildPracticeMessages(settings.goal?.title ?? DEFAULT_GOAL.title, weakPoints);
+  for (let attempt = 0; attempt < 2 && !usedModel; attempt++) {
+    try {
+      const messages = attempt === 0 ? baseMessages : [...baseMessages, { role: 'assistant', content: lastBadPractice.slice(0, 5000) }, { role: 'user', content: '上次输出未通过结构校验。必须恰好输出 4 道合法题，同时包含 fr_zh、zh_fr、appreciation 三模块和至少 1 道 kind=objective；objective 必须有2到5个options与有效correctOption。请重新输出完整 JSON，保持针对最靠前薄弱考点出新题，不解释。' }];
+      const result = await callMeteredModel(admin, { ownerId, runId: attempt === 0 ? runId : `${runId}-retry-${createId('r').slice(-8)}`, feature: attempt === 0 ? '练习生成' : '练习生成结构重试', maxTokens: 3200, temperature: attempt === 0 ? 0.3 : 0.15, jsonMode: true, messages });
+      usage = { promptTokens: usage.promptTokens + result.usage.promptTokens, completionTokens: usage.completionTokens + result.usage.completionTokens };
+      try {
+        const raw = result.content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim(); lastBadPractice = raw; const parsed = JSON.parse(raw); const valid = validatePracticePayload(parsed);
+        if (valid.length === 4) { questions = valid as any; usedModel = true; parseRetry = 0; } else { parseRetry = 1; failureNote = `attempt ${attempt + 1}: raw ${Array.isArray(parsed?.questions) ? parsed.questions.length : 0}, valid ${valid.length}`; console.warn(`[butler-core] practice ${failureNote}`); }
+      } catch { parseRetry = 1; failureNote = `attempt ${attempt + 1}: invalid JSON`; }
+    } catch (error) {
+      failureNote = `attempt ${attempt + 1}: ${error instanceof Error ? error.message.slice(0, 160) : 'model error'}`; if (!(error instanceof BudgetExceededError) && !(error instanceof MissingModelConfigError)) console.error('[butler-core] practice generation failed', error instanceof Error ? error.message : error);
+      if (error instanceof BudgetExceededError || error instanceof MissingModelConfigError) break;
+    }
   }
   const { data, error } = await admin.from('butler_practice_sets').upsert({ owner_id: ownerId, practice_date: date, title: usedModel ? 'AI 生成 · 今日法语笔译小练' : '今日三模块小练 · 内置题库', questions, submitted: false }, { onConflict: 'owner_id,practice_date' }).select('id').single();
   if (error) throw new Error(`PRACTICE_SAVE:${error.message}`);
-  await addEvent(admin, ownerId, { kind: 'practice', title: '每日三模块练习已生成', detail: usedModel ? '由统一模型网关生成并校验三模块覆盖；开放题反馈后续按量规评估。' : '使用受控内置题库，未发生账外模型调用。', runId, inputTokens: usage.promptTokens, outputTokens: usage.completionTokens });
-  return { created: true, id: data.id, source: usedModel ? 'model' : 'builtin', count: questions.length };
+  await addEvent(admin, ownerId, { kind: 'practice', title: '每日四题小练已生成', detail: usedModel ? `由统一模型网关生成并通过严格校验：固定4题、三模块覆盖、至少1道客观题${parseRetry ? '（首次结构不合格已自动重试）' : ''}；开放题提交后按量规评分。` : '模型两次输出未通过校验或不可用，使用受控内置四题题库，未发生账外模型调用。', runId, inputTokens: usage.promptTokens, outputTokens: usage.completionTokens });
+  return { created: true, id: data.id, source: usedModel ? 'model' : 'builtin', count: questions.length, diagnostic: usedModel ? undefined : failureNote };
 }
 
 async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {

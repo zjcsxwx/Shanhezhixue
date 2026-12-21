@@ -119,7 +119,7 @@ try {
   assert.equal(sigRes.status, 200);
   assert.ok(sigRes.data.some((s) => s.kind === 'level' && /待巩固/.test(s.label) && s.confirmed === false), '客观题失分应写入待巩固信号');
   snap = await ok('bootstrap', {}, owner); const weakMemory = snap.memories.find((m) => m.type === 'learning' && /^待巩固：/.test(m.label)); assert.ok(weakMemory, '错题应自动沉淀为学习型记忆'); assert.equal(weakMemory.tier, 'short'); assert.equal(Number(weakMemory.reinforcement_count), 1);
-  console.log(`PASS 每日练习四题生成（${practiceResult.source}）、客观题判分、${openQs.length} 道开放题模型量规评分与具体反馈、得分 ${submitted.earned}/${submitted.total}、错题薄弱信号与学习记忆`);
+  console.log(`PASS 每日练习四题生成（${practiceResult.source}${practiceResult.diagnostic ? `；回退诊断：${practiceResult.diagnostic}` : ''}）、客观题判分、${openQs.length} 道开放题模型量规评分与具体反馈、得分 ${submitted.earned}/${submitted.total}、错题薄弱信号与学习记忆`);
 
   step = 'persona chat and explicit feedback';
   await ok('corpus_save', { title: '私人译法：法译汉长句三步拆句', kind: 'method', tags: ['法译汉', '长句', '私人判据'], content: '我自己的固定判据：法译汉长句先圈出谓语和主干，再处理从句与分词。遇到长句先切分，不要逐词硬译。' }, owner);
