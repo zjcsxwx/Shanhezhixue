@@ -8,8 +8,10 @@ export class BiliAutonomousClient {
   /** 添加到节点已解析的收藏夹；重复收藏由上游返回已存在，不自动删除。 */
   async createFavoriteFolder({title}){const t=String(title??'').trim();if(t.length<1||t.length>30)throw new Error('INVALID_FAVORITE_FOLDER_TITLE');return this.#post('https://api.bilibili.com/x/v3/fav/folder/add',{title:t,privacy:0});}
   async addFavorite({aid,mediaId}){if(!Number.isFinite(Number(aid))||!String(mediaId??'').trim())throw new Error('INVALID_FAVORITE_TARGET');return this.#post('https://api.bilibili.com/x/v3/fav/resource/deal',{rid:Number(aid),type:2,add_media_ids:String(mediaId),del_media_ids:''});}
+  async removeFavorite({aid,mediaId}){if(!Number.isFinite(Number(aid))||!String(mediaId??'').trim())throw new Error('INVALID_FAVORITE_TARGET');return this.#post('https://api.bilibili.com/x/v3/fav/resource/deal',{rid:Number(aid),type:2,add_media_ids:'',del_media_ids:String(mediaId)});}
   /** 仅评论已核验正文且通过内容策略的视频；message 纯文本，无链接引流。 */
   async postComment({aid,message}){const text=String(message??'').trim();if(!Number.isFinite(Number(aid))||text.length<2||text.length>600)throw new Error('INVALID_COMMENT');return this.#post('https://api.bilibili.com/x/v2/reply/add',{oid:Number(aid),type:1,message:text,plat:1});}
+  async deleteComment({aid,rpid}){if(!Number.isFinite(Number(aid))||!String(rpid??'').trim())throw new Error('INVALID_COMMENT_DELETE_TARGET');return this.#post('https://api.bilibili.com/x/v2/reply/del',{oid:Number(aid),type:1,rpid:String(rpid)});}
   /** 私信只允许节点调用方传入已授权 receiverId；消息纯文本≤500字。 */
   async sendMessage({receiverId,content}){const text=String(content??'').trim();if(!this.senderUid)throw new Error('MISSING_SENDER_UID');if(!/^\d+$/.test(String(receiverId??''))||text.length<1||text.length>500)throw new Error('INVALID_DM');return this.#post('https://api.vc.bilibili.com/web_im/v1/web_im/send_msg',{'msg[sender_uid]':String(this.senderUid),'msg[receiver_id]':String(receiverId),'msg[receiver_type]':1,'msg[msg_type]':1,'msg[msg_status]':0,'msg[dev_id]':this.devId,'msg[timestamp]':Math.floor(Date.now()/1000),'msg[content]':JSON.stringify({content:text})});}
 }
