@@ -23,7 +23,7 @@
 
 ### 2026-12-22 自主计划五步投影为共享任务工作项，与主人劝学分开计量
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`c3f005e` ｜ **类型**：新增
 
 - `_shared/studyTasks.ts` 新增 `deriveAutonomousTasks(plans,items)`：仅取 autonomous 计划，把每个步骤投影为 task_kind=custom、linked_type=autonomous_plan_item、created_by=autonomous 的工作项；pending/in_progress/done/blocked 映射共享状态与进度，证据保留 planId/planTitle/planStatus/itemId/position/result/resultMeta/itemUpdatedAt；移除原 deriveStudyTasks 无意义空循环。
 - `nudgeSummary` 只汇总 created_by!='autonomous' 的主人任务，自主工作项可审计但不增加学习催办数量、预计分钟或前三项。
