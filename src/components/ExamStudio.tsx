@@ -5,6 +5,7 @@ import { buildNextExamOptions, recommendNextExam } from '../lib/examRecommend';
 import { syncStudyTasksCloud } from '../api/butlerCloud';
 import LearningCardView from './LearningCardView';
 import ExamMemorySprint from './ExamMemorySprint';
+import FrenchLexiconPanel from './FrenchLexiconPanel';
 import LearningLoops from './LearningLoops';
 import SprintMode from './SprintMode';
 
@@ -54,6 +55,7 @@ export default function ExamStudio({ cloudMode }: { cloudMode: boolean }) {
     </div>
     {data && <SprintMode data={data} onOpenPaper={(id) => { setSelected(id); setShowArchived(false); setNotice('已从三小时冲刺计划定位试卷；完成实际作答并提交后才会更新分数、掌握度与记忆证据。'); }} onGenerateMicro={(paperId, title) => void drill(paperId, title)} />}
     {cloudMode && <ExamMemorySprint />}
+    {cloudMode && <FrenchLexiconPanel />}
     {error && <div className="flex items-center justify-between rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700"><span>{error}</span><button onClick={() => setError('')}><XCircle className="h-4 w-4" /></button></div>}
     {notice && <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800"><span>{notice}</span><button onClick={() => setNotice('')}><XCircle className="h-4 w-4" /></button></div>}
     {data && <div className="rounded-3xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-white to-cyan-50 p-5 shadow-soft"><div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"><div className="min-w-0"><div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-[10px] font-extrabold tracking-widest text-indigo-700"><Target className="h-3.5 w-3.5" /> TODAY'S NEXT · 今天先练这一张</div><div className="mt-2 flex flex-wrap items-center gap-2"><h4 className="text-lg font-black text-deepBlue">{recommendation.title}</h4>{recommendation.accuracy !== undefined && <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-extrabold text-rose-700">掌握度 {recommendation.accuracy}%</span>}{recommendation.kind.startsWith('existing') && <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-700">已有待做卷 · 直接复用</span>}</div><p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-600">{recommendation.reason}</p></div><button disabled={busy.startsWith('drill:') || busy.startsWith('archive:')} onClick={() => void startRecommended()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-deepBlue px-5 py-3 text-sm font-extrabold text-white shadow-md hover:bg-accent disabled:opacity-50">{recommendation.kind.startsWith('existing') ? <BookOpenCheck className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}{recommendation.kind.startsWith('existing') ? '继续做这张' : recommendation.kind === 'generate_micro' ? '生成并开始专项微卷' : '打开教材出卷器'}<ArrowRight className="h-4 w-4" /></button></div></div>}
