@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { buildStyleGuide, classifyKnowledgePoint, parseTextbookPages, reviewSchedule } from '../../supabase/functions/_shared/learningLoops.ts';
-import { deriveStudyTasks, nudgeSummary } from '../../supabase/functions/_shared/studyTasks.ts';
+import { deriveAutonomousTasks, deriveStudyTasks, nudgeSummary } from '../../supabase/functions/_shared/studyTasks.ts';
 import { fallbackCards, sanitizeLearningCards } from '../../supabase/functions/_shared/learningCards.ts';
 const parsed = parseTextbookPages('【第 1 页】\n词语与语境\n【第 3 页】\n翻译需要理解\n【第 3 页】\n重复页忽略');
 assert.deepEqual(parsed.map((p) => p.page_no), [1, 3]); assert.match(parsed[1].content, /翻译需要理解/);
@@ -29,3 +29,7 @@ console.log('learning loops PASS · page index parse · spaced schedule read-onl
 const cards=sanitizeLearningCards([{knowledge_point:'限定词',plain_explanation:'中文没有冠词，法译汉时不能硬搬le/la，要看它到底指哪个人或物。',table:{columns:['项目','容易错','正确做法'],rows:[['定冠词','每个le都翻成这','只在该强调特指时翻这/那个']]},memory_tip:'泛指不译这，特指才出手',diagram_steps:['找名词','看限定词是否特指','决定是否写这/那个'],mini_example:'le livre 泛指一本书时不硬译成这本书'}]);
 assert.equal(cards.length,1); assert.equal(cards[0].table.rows.length,1); assert.equal(cards[0].diagram_steps.length,3); assert.equal(sanitizeLearningCards([{knowledge_point:'',plain_explanation:'x'}]).length,0); const fb=fallbackCards({mistake_examples:[{knowledge_point:'四字格',why_wrong:'逐字硬译',correct_approach:'先抓整体意象再重组',variant_hint:'先意译后润色'}],weak_points:[]}); assert.equal(fb.length,1); assert.equal(fb[0].memory_tip,'先意译后润色'); assert.ok(fb[0].table.columns.length>=2);
 console.log('learning cards PASS · plain explanation · comparison table · memory tip · step diagram · fallback from real mistakes');
+const autoSeeds=deriveAutonomousTasks([{id:'auto1',plan_type:'autonomous',title:'自主助教',status:'draft'}],[{id:'i1',plan_id:'auto1',position:0,title:'检索核验资料',status:'pending',result:'',result_meta:{}},{id:'i2',plan_id:'auto1',position:1,title:'整理摘要',status:'done',result:'已生成摘要',result_meta:{executor:'model'},updated_at:'2026-12-22T00:00:00Z'}]);
+assert.equal(autoSeeds.length,2); assert.equal(autoSeeds[0].linked_type,'autonomous_plan_item'); assert.equal(autoSeeds[0].status,'pending'); assert.equal(autoSeeds[1].status,'done'); assert.match(autoSeeds[0].title,/^大肥鱼自主工作：/);
+const ownerTasks=[{id:'a',status:'pending',priority:10,estimated_minutes:5},{id:'b',status:'pending',priority:20,estimated_minutes:7,created_by:'autonomous'}]; const onlyOwner=nudgeSummary(ownerTasks); assert.equal(onlyOwner.pending,1); assert.equal(onlyOwner.minutes,5); assert.equal(onlyOwner.top.length,1);
+console.log('autonomous task projection PASS · plan item status mapped · separated from owner nudge');

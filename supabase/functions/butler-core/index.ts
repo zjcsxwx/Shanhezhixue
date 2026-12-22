@@ -13,7 +13,7 @@ import { advanceAutonomousItems, appendIterationItems, normalizePlanItems, norma
 import { buildCorpusContext, selectCorpusExcerpts } from '../_shared/corpusRecall.ts';
 import { selectRelevantMemories } from '../_shared/memoryRecall.ts';
 import { buildStyleGuide, classifyKnowledgePoint } from '../_shared/learningLoops.ts';
-import { deriveStudyTasks, nudgeSummary } from '../_shared/studyTasks.ts';
+import { deriveAutonomousTasks, deriveStudyTasks, nudgeSummary } from '../_shared/studyTasks.ts';
 import { sanitizeLearningCards } from '../_shared/learningCards.ts';
 
 const DEFAULT_GOAL = { title: '法语笔译理论与实践考试', examDate: '', dailyMinutes: 40, currentLevel: '法语专业在读' };
@@ -547,11 +547,13 @@ if (!ownerId) return json(req, { ok: false, error: 'unauthorized' }, 401);
 if (action === 'study_tasks_sync' || action === 'study_tasks_list') {
   let tasks: any[] = [];
   if (action === 'study_tasks_sync') {
-    const [{ data: papers }, { data: docs }, { data: pageRows }, { data: existing }] = await Promise.all([
+    const [{ data: papers }, { data: docs }, { data: pageRows }, { data: existing }, { data: autoPlans }, { data: autoItems }] = await Promise.all([
       admin.from('butler_exam_papers').select('id,title,status,exam_type,duration_minutes,total_score,earned_score,submitted_at,questions,knowledge_points,analysis').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(60),
       admin.from('butler_corpus_documents').select('id,title').eq('owner_id', ownerId).eq('layer', 'knowledge').eq('status', 'active'),
       admin.from('butler_textbook_pages').select('doc_id,page_no,prep_status').eq('owner_id', ownerId).limit(5000),
       admin.from('butler_study_tasks').select('id').eq('owner_id', ownerId).limit(1),
+      admin.from('butler_plans').select('id,plan_type,title,status,updated_at').eq('owner_id', ownerId).eq('plan_type', 'autonomous'),
+      admin.from('butler_plan_items').select('id,plan_id,position,title,detail,status,result,result_meta,updated_at').eq('owner_id', ownerId).order('position', { ascending: true }).limit(300),
     ]);
     const masteryMap = new Map<string, any>();
     for (const p of papers ?? []) { if (p.status !== 'submitted') continue; const qs = Array.isArray(p.questions) ? p.questions : [], ps = Array.isArray(p.knowledge_points) ? p.knowledge_points : [], gs = Array.isArray(p.analysis?.grades) ? p.analysis.grades : []; for (const g of gs) { if (g.score === null || g.score === undefined) continue; const q = qs.find((x: any) => x.id === g.questionId); if (!q) continue; const kp = ps.find((k: any) => k.id === q.knowledgePointId); const title = String(kp?.title ?? q.type); const cur = masteryMap.get(title) ?? { title, summary: String(kp?.summary ?? ''), module: String(kp?.module ?? ''), earned: 0, total: 0 }; cur.earned += Number(g.score) || 0; cur.total += Number(g.maxScore) || Number(q.maxScore) || 0; masteryMap.set(title, cur); } }
@@ -560,6 +562,9 @@ if (action === 'study_tasks_sync' || action === 'study_tasks_list') {
     const seeds = deriveStudyTasks({ papers: papers ?? [], mastery, pages: coveragePages });
     if (seeds.length) await admin.from('butler_study_tasks').upsert(seeds.map((s) => ({ owner_id: ownerId, ...s })), { onConflict: 'owner_id,task_kind,linked_type,linked_id', ignoreDuplicates: true });
     for (const s of seeds.filter((x) => x.task_kind === 'textbook_pages')) await admin.from('butler_study_tasks').update({ title: s.title, estimated_minutes: s.estimated_minutes, evidence: s.evidence, updated_at: new Date().toISOString() }).eq('owner_id', ownerId).eq('task_kind', 'textbook_pages').eq('linked_type', 'corpus_document').eq('linked_id', s.linked_id).neq('status', 'done');
+    const autoSeeds = deriveAutonomousTasks(autoPlans ?? [], autoItems ?? []);
+    if (autoSeeds.length) await admin.from('butler_study_tasks').upsert(autoSeeds.map((s) => ({ owner_id: ownerId, ...s, created_by: 'autonomous' })), { onConflict: 'owner_id,task_kind,linked_type,linked_id', ignoreDuplicates: true });
+    for (const s of autoSeeds) { const updatedAt = String((s.evidence as any)?.itemUpdatedAt ?? new Date().toISOString()); await admin.from('butler_study_tasks').update({ title: s.title, status: s.status, progress: s.status === 'done' ? 1 : s.status === 'in_progress' ? 0.5 : 0, evidence: s.evidence, completed_at: s.status === 'done' ? updatedAt : null, updated_at: new Date().toISOString() }).eq('owner_id', ownerId).eq('task_kind', 'custom').eq('linked_type', 'autonomous_plan_item').eq('linked_id', s.linked_id); }
     const { data: all } = await admin.from('butler_study_tasks').select('*').eq('owner_id', ownerId).order('priority', { ascending: true }).order('created_at', { ascending: true });
     for (const t of all ?? []) { if (t.linked_type !== 'paper' || ['done','skipped'].includes(t.status)) continue; const paper = (papers ?? []).find((p: any) => p.id === t.linked_id); if (!paper) continue; if (paper.status === 'submitted') await admin.from('butler_study_tasks').update({ status: 'done', progress: 1, completed_at: paper.submitted_at ?? new Date().toISOString(), evidence: { ...(t.evidence ?? {}), paper_status: 'submitted', earned_score: paper.earned_score ?? null, mastered_by: 'real_exam_submission' }, updated_at: new Date().toISOString() }).eq('id', t.id).eq('owner_id', ownerId); else if (paper.status === 'archived') await admin.from('butler_study_tasks').update({ status: 'skipped', evidence: { ...(t.evidence ?? {}), paper_status: 'archived' }, updated_at: new Date().toISOString() }).eq('id', t.id).eq('owner_id', ownerId); }
     const { data: fresh } = await admin.from('butler_study_tasks').select('*').eq('owner_id', ownerId).order('priority', { ascending: true }).order('created_at', { ascending: true }); tasks = fresh ?? [];

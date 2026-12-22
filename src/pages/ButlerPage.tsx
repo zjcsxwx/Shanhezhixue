@@ -118,11 +118,12 @@ export default function ButlerPage() {
       if (running || stopped) return; running = true;
       try {
         await syncStudyTasksCloud();
-        const snapshot = await brainBootstrapCloud();
+        const snapshot = await brainBootstrapCloud(); let ticked = false;
         for (const plan of snapshot.plans.filter((p) => p.status === 'active')) {
           if (stopped) break;
-          try { await planTickCloud(plan.id); } catch (e) { if (!(e instanceof Error && e.message.includes('plan_tick_busy'))) console.error('[page-conductor] plan tick failed', e instanceof Error ? e.message : 'unknown'); }
+          try { await planTickCloud(plan.id); ticked = true; } catch (e) { if (!(e instanceof Error && e.message.includes('plan_tick_busy'))) console.error('[page-conductor] plan tick failed', e instanceof Error ? e.message : 'unknown'); }
         }
+        if (ticked && !stopped) await syncStudyTasksCloud();
       } catch (e) { console.error('[page-conductor] sync failed', e instanceof Error ? e.message : 'unknown'); } finally { running = false; }
     };
     void conduct(); const timer = window.setInterval(() => { void conduct(); }, 90_000);

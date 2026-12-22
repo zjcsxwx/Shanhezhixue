@@ -21,6 +21,18 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-22 自主计划五步投影为共享任务工作项，与主人劝学分开计量
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- `_shared/studyTasks.ts` 新增 `deriveAutonomousTasks(plans,items)`：仅取 autonomous 计划，把每个步骤投影为 task_kind=custom、linked_type=autonomous_plan_item、created_by=autonomous 的工作项；pending/in_progress/done/blocked 映射共享状态与进度，证据保留 planId/planTitle/planStatus/itemId/position/result/resultMeta/itemUpdatedAt；移除原 deriveStudyTasks 无意义空循环。
+- `nudgeSummary` 只汇总 created_by!='autonomous' 的主人任务，自主工作项可审计但不增加学习催办数量、预计分钟或前三项。
+- `butler-core study_tasks_sync` 读取真实自主计划与步骤后幂等upsert并刷新状态/结果/完成时间；页面 conductor 在至少 tick 一个计划后再次同步，使执行结果及时投影。
+- 新纯断言：2步骤映射、done保留结果、created_by分开、nudge不计autonomous。全量回归通过、tsc0、butler-core打包部署。
+- 真实同步结果：23条共享任务中5条为自主工作项，均pending/progress0/planStatus=draft；主人任务5项done均由 `real_exam_submission` 自动完成（微卷2分、16分，整卷43、56、45分），证据非手动。主人劝学真实变为待办13项、预计112分钟；本轮未代改任何分数。覆盖账本随真实提交更新为已测掌握17、待巩固9、已覆盖待测179、未覆盖0，真实测试覆盖26页，内容覆盖仍100%。自主计划仍未激活，不调用模型、不写B站。
+
+---
+
 ### 2026-12-22 按已核实大创题目交付只读B站资料清单；不再自动外发
 
 **提交**：`5ef920e` ｜ **类型**：文档
