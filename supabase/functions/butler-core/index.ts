@@ -292,7 +292,7 @@ async function saveDerivedSignals(ownerId: string, signals: any[], admin: Supaba
 
 async function materializeCandidates(ownerId: string, candidates: any[], jobId: string, admin: SupabaseClient) {
   const settings = await ensureSettings(ownerId, admin);
-  const ranked = rankCandidates(candidates ?? [], { onlyModule: settings.only_module ?? null, limit: 4 });
+ const incoming = candidates ?? []; const incomingBvids = incoming.map((c: any) => String(c.bvid ?? '')).filter(Boolean); const { data: alreadyOwned } = incomingBvids.length ? await admin.from('butler_resources').select('bvid').eq('owner_id', ownerId).in('bvid', incomingBvids) : { data: [] }; const ownedSet = new Set((alreadyOwned ?? []).map((r: any) => String(r.bvid))); const ranked = rankCandidates(incoming.filter((c: any) => !ownedSet.has(String(c.bvid))), { onlyModule: settings.only_module ?? null, limit: 4 });
   const goal = settings.goal?.title ?? DEFAULT_GOAL.title;
   if (!ranked.length) {
     await addEvent(admin, ownerId, { kind: 'filter', title: '候选未通过法语笔译相关性筛选', detail: `候选 ${Array.isArray(candidates) ? candidates.length : 0} 条；没有足够相关的资源进入总结。`, status: 'warn', runId: jobId });
@@ -322,7 +322,7 @@ async function materializeCandidates(ownerId: string, candidates: any[], jobId: 
     const sourceUrl = `https://www.bilibili.com/video/${c.bvid}`;
     const embedUrl = `https://player.bilibili.com/player.html?bvid=${encodeURIComponent(c.bvid)}&page=1&high_quality=1&danmaku=0`;
     const dayStart = startOfDayShanghai();
- const { data: existing } = await admin.from('butler_resources').select('id,verification_status').eq('owner_id', ownerId).eq('bvid', c.bvid).gte('added_at', dayStart).maybeSingle();
+ const { data: existing } = await admin.from('butler_resources').select('id,verification_status').eq('owner_id', ownerId).eq('bvid', c.bvid).maybeSingle();
     let id = existing?.id;
     const row = {
       owner_id: ownerId, title: c.title, creator: c.creator ?? '', module: c.module, format: 'video',
@@ -600,6 +600,11 @@ if (action === 'bili_action_request') {
   const { data: audit, error } = await admin.from('butler_social_actions').insert({ owner_id: ownerId, action_type: kind, target_bvid: res.bvid, target_mid: mid || null, idempotency_key: idempotency, content: content || null, content_hash: hash, status: 'queued' }).select('id').single(); if (error) throw new Error(error.message);
   const { data: job, error: je } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_social_action', payload: { auditId: audit.id, action: kind, bvid: res.bvid, content, mid, favoriteMediaId: rules.favorite_media_id } }).select('id').single(); if (je) { await admin.from('butler_social_actions').update({ status: 'failed', error: je.message }).eq('id', audit.id); throw new Error(je.message); }
   return json(req, { ok: true, data: { queued: true, jobId: job.id, actionId: audit.id, action: kind, contentPreview: content.slice(0, 120) } });
+}
+if (action === 'bili_discovery_request') {
+  const { data: rules } = await admin.from('butler_bili_automation_rules').select('paused,search_enabled').eq('owner_id', ownerId).maybeSingle(); if (!rules || rules.paused || !rules.search_enabled) return json(req, { ok: false, error: 'search_not_enabled' }, 409);
+  const { data: activeJob } = await admin.from('butler_connector_jobs').select('id,status,payload,created_at').eq('owner_id', ownerId).eq('job_type', 'bili_discover').in('status', ['pending', 'claimed']).gte('created_at', new Date(Date.now() - 6 * 3600_000).toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle(); if (activeJob?.id) return json(req, { ok: true, data: { reused: true, jobId: activeJob.id, status: activeJob.status, keywords: activeJob.payload?.keywords ?? [] } });
+  const { count } = await admin.from('butler_connector_jobs').select('id', { count: 'exact', head: true }).eq('owner_id', ownerId).eq('job_type', 'bili_discover').eq('status', 'completed'); const sets = [['法语笔译 技巧', '法译汉 练习', '汉译法 翻译'], ['法语专八 翻译', '法语考研 汉译法', '法语动词变位'], ['法语文学翻译 赏析', '法语翻译理论', '法译中 长句'], ['法语笔译 真题', '汉译法 修改实例', '法语语法 时态']]; const keywords = sets[Number(count ?? 0) % sets.length]; const { data: job, error } = await admin.from('butler_connector_jobs').insert({ owner_id: ownerId, job_type: 'bili_discover', payload: { keywords, onlyModule: null, source: 'owner_request' } }).select('id').single(); if (error) throw new Error(error.message); await addEvent(admin, ownerId, { kind: 'collect', title: '大肥鱼准备再找一批法语资料', detail: `关键词：${keywords.join(' / ')}；仅只读检索，等待本机节点领取。`, runId: job.id }); return json(req, { ok: true, data: { reused: false, jobId: job.id, keywords, status: 'pending' } });
 }
 if (action === 'bili_automation_get') {
   const [{ data: rules }, { data: actions }] = await Promise.all([

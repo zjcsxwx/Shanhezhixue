@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import BrainWorkspace from '../components/BrainWorkspace';
 import StudyNudge from '../components/StudyNudge';
 import BiliAutopilotPanel from '../components/BiliAutopilotPanel';
+import BiliDiscoveryCandidates from '../components/BiliDiscoveryCandidates';
 import LearningCardView from '../components/LearningCardView';
 import ExamStudio from '../components/ExamStudio';
 import { addMemoryCloud, bootstrapButlerCloud, commandButlerCloud, decideButlerCloud, deleteMemoryCloud, nodeRegisterCloud, recordFeedbackCloud, refreshLearningCloud, requestResourcePublishCloud, resourceStatusCloud, submitPracticeCloud, syncStudyTasksCloud, updateMemoryCloud, updatePersonaCloud } from '../api/butlerCloud';
@@ -606,7 +607,7 @@ return (
             </div>
           )}
 
-          {tab === 'resources' && cloudMode && <div className="max-w-[1200px] mx-auto px-4"><BiliAutopilotPanel /></div>}
+          {tab === 'resources' && cloudMode && <div className="max-w-[1200px] mx-auto px-4"><BiliDiscoveryCandidates /><BiliAutopilotPanel /></div>}
 
           {tab === 'practice' && (
           <div id="daily-practice-top" className="animate-fade-in max-w-4xl scroll-mt-24">

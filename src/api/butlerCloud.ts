@@ -76,6 +76,7 @@ export interface BiliAutomationRules { paused: boolean; search_enabled: boolean;
 export interface BiliSocialAction { id: string; action_type: string; target_bvid?: string; target_mid?: string; status: string; external_id?: string; error?: string; content?: string; sent_at?: string; created_at: string }
 export async function biliAutomationGetCloud(): Promise<{ rules: BiliAutomationRules; configured: boolean; actions: BiliSocialAction[]; note: string }> { return invoke('bili_automation_get', {}); }
 export async function biliAutomationSaveCloud(input: Record<string, unknown>): Promise<BiliAutomationRules> { return invoke('bili_automation_save', input); }
+export async function biliDiscoveryRequestCloud(): Promise<{ reused: boolean; jobId: string; status: string; keywords: string[] }> { return invoke('bili_discovery_request', {}); }
 
 export async function nodeRegisterCloud(name: string): Promise<{ node: { id: string; name: string }; token: string; notice: string }> {
   return invoke('node_register', { name, appVersion: 'web-0.1.0' });
