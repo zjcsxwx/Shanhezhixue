@@ -23,7 +23,7 @@
 
 ### 2026-12-27 备考目标切换为高级法语期末考试：345页教材入库、57题全真模拟卷与离线冲刺工作台
 
-**提交**：`待提交` ｜ **类型**：新增
+**提交**：`52d0c6c5` ｜ **类型**：新增
 
 #### 问题或背景
 
@@ -57,7 +57,7 @@
 
 #### 回滚方式
 
-`git revert <本次提交>`（云端数据为新增/归档，不随 revert 删除；如需恢复旧目标：SQL 更新 `butler_settings.goal.title` 回「法语笔译理论与实践考试」，旧教材/计划 `archived→active/draft`，新 paper/教材可置 archived）。
+`git revert 52d0c6c5`（云端数据为新增/归档，不随 revert 删除；如需恢复旧目标：SQL 更新 `butler_settings.goal.title` 回「法语笔译理论与实践考试」，旧教材/计划 `archived→active/draft`，新 paper/教材可置 archived）。
 
 ---
 
