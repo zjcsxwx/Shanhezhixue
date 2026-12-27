@@ -68,3 +68,12 @@
 - 因此本次无法通过 REST/Edge 实际执行 `exam_bootstrap / exam_generate / exam_submit` 做云端 E2E，也无法让前端登录后在云端读取新教材/新试卷；前端已增加本地离线冲刺模式保证页面可用。
 - 数据面恢复（升级套餐或 Supabase 侧解除 egress 限制/配额重置）后，无需改代码即可读取已入库的目标、教材与 57 题模拟卷；但本次未验证真实云端提交与评分路径。
 - 需要的后续补录：第三册第 8–14 课 PDF（用于补全汉译法考纲范围）。教材其余 345 页的逐页模型准备（prep_status）因模型网关需经被限流的 Supabase Edge 而暂未生成，当前为 unprepared；未伪造 prepared 或 mastery。
+
+## 七、2026-12-27 增强：独立离线页支持 AI 评分与答题导入导出
+
+- 独立页 [public/gaofa-final.html](../public/gaofa-final.html)（同步输出到工作区 `交付物/高级法语期末考试复习.html`）新增：
+  - 「AI 评分设置」标签：可配置任意 OpenAI 兼容的 Chat Completions 地址、模型与 API Key（默认预设 SiliconFlow DeepSeek-V3 / DeepSeek 官方 deepseek-chat / 自定义），配置和 Key 只存本机 localStorage；点击「AI 帮我评主观题」后分法译汉、汉译法、阅读理解三段调用模型，按题目、原文、参考答案、给分点与实际作答返回 0–maxScore（0.5 取整）分数和中文反馈，显示在每题卡片与顶部总分（客观自动分 + AI 主观分）。未作答按 0 分；模型漏评会明确报错并保留已完成评分。
+  - 「导出答题记录」：下载 JSON（answers/submittedAt/aiGrades/aiSummary），可保存或发给 AI；「导入答题记录」选择该 JSON 即可恢复答案与 AI 评分；「导出 AI 评分包」：下载只含主观题题干、原文、用户作答、参考答案与给分点的 JSON，便于无 API Key 时发给 AI 评分，再把含 `aiGrades` 的 JSON 导入。
+  - 提示：AI 评分请求会把题目、参考与作答发送到用户配置的第三方 API；答案仍只在本机 localStorage 保存。
+- 网站主应用在云端不可用（`ExamStudio` 非 cloudMode）时自动跳转到 `/gaofa-final.html`，不再显示旧的自评版离线组件。
+- 验证：无头 Edge 以 `file://` 打开独立页，模拟 `fetch` 返回评分 JSON，4 个已答题（1 客观 + 3 主观）下 AI 给 22 道主观题评分、主观 8.5/65、总分 9.5/100；导出→清空→导入后答案 4 题与 22 条 AI 评分完整恢复；按钮/标签/AI 设置切换均通过。

@@ -8,7 +8,6 @@ import ExamMemorySprint from './ExamMemorySprint';
 import FrenchLexiconPanel from './FrenchLexiconPanel';
 import LearningLoops from './LearningLoops';
 import SprintMode from './SprintMode';
-import GaofaOfflineExam from './GaofaOfflineExam';
 import { GAOFA_EXAM_TYPE, GAOFA_PACK } from '../lib/gaofaExamPack';
 
 const DRAFT_KEY = 'dafeiyu.exam.answer-drafts.v1';
@@ -30,7 +29,7 @@ export default function ExamStudio({ cloudMode }: { cloudMode: boolean }) {
   useEffect(() => { void reload(); }, [cloudMode]);
   useEffect(() => { const open = (event: Event) => { const id = String((event as CustomEvent).detail ?? ''); if (!id) return; setSelected(id); setShowArchived(false); setNotice('已从劝学提醒定位到未完成任务；完成真实作答并提交后才会同步完成。'); setTimeout(() => document.getElementById('exam-paper-lab')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }; window.addEventListener('dafeiyu:open-paper', open); return () => window.removeEventListener('dafeiyu:open-paper', open); }, []);
   useEffect(() => { if (!selected) return; const target = data?.papers.find((p) => p.id === selected); setAnswers(target?.status === 'ready' ? (drafts[selected] ?? {}) : {}); setSavedAt(''); }, [selected, data?.papers.length]);
-  if (!cloudMode) return <GaofaOfflineExam />;
+  if (!cloudMode) return <OfflineExamFallback />;
   const paper = data?.papers.find((p) => p.id === selected) ?? null;
   const blueprintStats = blueprint.split(/\r?\n/).map((line) => line.trim().split(/[|｜]/).map((x) => x.trim())).filter((p) => p[0]).map((p) => ({ type: p[0], count: Math.max(1, Math.min(20, Number(p[1]) || 1)), score: Math.max(1, Math.min(100, Number(p[2]) || 5)), objective: p[3] ? /客观|选择|判断|填空|单选|多选/.test(p[3]) : /选择|判断|单选|多选/.test(p[0]) })); const blueprintTotals = blueprintStats.reduce((a, b) => ({ count: a.count + b.count, score: a.score + b.score * b.count, objective: a.objective + (b.objective ? b.count : 0) }), { count: 0, score: 0, objective: 0 });
   const bpLines = blueprint.split(/\r?\n/).filter((line) => line.trim()); const bpCells = bpLines.map((line) => { const p = line.split(/[|｜]/).map((x) => x.trim()); const type = p[0] || '简答题'; return [type, p[1] || '1', p[2] || '5', p[3] || (/选择|判断|单选|多选/.test(type) ? '客观' : '主观')]; });
@@ -72,6 +71,14 @@ export default function ExamStudio({ cloudMode }: { cloudMode: boolean }) {
       <div>{paper ? <PaperView paper={paper} answers={answers} setAnswers={saveAnswers} expanded={expanded} setExpanded={setExpanded} savedAt={savedAt} busy={busy === 'submit'} busyFollow={busy === 'followup'} onFollowup={() => void followup()} onSubmit={() => void submit()} /> : <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-dashed border-indigo-200 bg-white/70 p-8 text-center"><Target className="h-10 w-10 text-indigo-200" /><div className="mt-3 text-sm font-extrabold text-deepBlue">选择左侧试卷开始作答或复盘</div><p className="mt-1 text-xs text-textLight">生成后的考点、题目、得分和易错点例题都会保存在云端。</p></div>}</div>
     </div>
   </section>;
+}
+
+function OfflineExamFallback() {
+  useEffect(() => {
+    const timer = window.setTimeout(() => { window.location.replace('/gaofa-final.html'); }, 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-bold text-amber-900">云端暂不可用，正在打开离线复习页（支持 AI 评分、答题导入导出）…<div className="mt-2"><a className="text-indigo-700 underline" href="/gaofa-final.html">如果没有自动跳转，请点这里</a></div></div>;
 }
 
 function KnowledgeMindMap({ paper }: { paper: ExamPaper }) {

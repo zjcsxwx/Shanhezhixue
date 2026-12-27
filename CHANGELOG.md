@@ -21,6 +21,22 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-27 离线复习页支持 AI 评分与答题记录一键导入导出
+
+**提交**：`待提交` ｜ **类型**：新增
+
+- 问题：用户要求「不要自评，要 AI 帮我评，或者可以一键导入导出答题情况」；旧离线页只有对照参考答案自评，没有导出/导入。
+- 重建独立页 [public/gaofa-final.html](public/gaofa-final.html)（同步到工作区 `交付物/高级法语期末考试复习.html`，82.8 KB）：
+  - 新增「AI 评分设置」：支持任意 OpenAI 兼容 `/chat/completions` 地址、模型与 API Key（预设 SiliconFlow DeepSeek-V3、DeepSeek 官方 deepseek-chat、自定义），配置与 Key 仅存本机 localStorage；点击「AI 帮我评主观题」按法译汉、汉译法、阅读理解三段调用模型，返回每题 0–满分（0.5 取整）分数、verdict 与中文反馈；顶部显示 AI 主观分/65 与 客观+主观 总评/100；未作答按 0，模型漏评报错并保留已完成结果。
+  - 新增「导出答题记录」「导入答题记录」：JSON 含 answers/submittedAt/aiGrades/aiSummary，可保存、备份、发给 AI 后导入恢复；「导出 AI 评分包」给无 Key 时发送给 AI 的内容（主观题题干/原文/作答/参考答案/给分点）。
+  - `ExamStudio` 云端不可用时由旧 `GaofaOfflineExam` 改为自动跳转 `/gaofa-final.html`，避免主站继续显示自评版；新增 `OfflineExamFallback` 跳转页。
+  - 更新 `docs/GAOFA_FINAL_EXAM.md` 第七节。
+- 验证：无头 Edge `file://` 打开，模拟 `fetch` 评分返回，4 个已答（1 客观 + 3 主观）下 AI 评完 22 道主观题（未答 0 分），主观 8.5/65、总分 9.5/100；导出→清空→导入后答案与 22 条 AI 评分完整恢复；`npm run build` 成功，`npm run test:butler` 全过，typecheck 仅既有错误。
+- 说明：AI 评分需要用户自己的 OpenAI 兼容 API Key；没有 Key 时可导出答题记录/AI 评分包发给 AI，再把含评分的 JSON 导入。模型差异与跨域 CORS 已在页面提示/报错中说明。
+- 回滚：删除 `public/gaofa-final.html` 并 revert 本提交即可恢复旧离线组件。
+
+---
+
 ### 2026-12-27 新增高级法语期末独立离线复习页（不依赖 Supabase）
 
 **提交**：`7924aca6` ｜ **类型**：新增
