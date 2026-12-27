@@ -23,7 +23,7 @@
 
 ### 2026-12-27 修复 Supabase Egress 超额主因：脑图轮询不再返回全量语料正文
 
-**提交**：`待提交` ｜ **类型**：修复
+**提交**：`1597eead` ｜ **类型**：修复
 
 #### 问题或背景
 
@@ -45,7 +45,7 @@
 
 #### 回滚方式
 
-`git revert <本次提交>`（云函数需再 `supabase functions deploy butler-core --use-api`）。
+`git revert 1597eead`（云函数需再 `supabase functions deploy butler-core --use-api`）。
 
 ---
 
