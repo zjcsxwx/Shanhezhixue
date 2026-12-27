@@ -116,7 +116,7 @@ export async function callMeteredModel(
   if (!apiKey) throw new MissingModelConfigError();
   const apiUrl = (input.apiUrl ?? Deno.env.get('SILICONFLOW_API_URL') ?? DEFAULT_SILICONFLOW_URL).trim();
   const model = (input.model ?? Deno.env.get('SILICONFLOW_MODEL') ?? DEFAULT_SILICONFLOW_MODEL).trim();
-  const maxTokens = Math.max(32, Math.min(4096, Math.floor(input.maxTokens ?? 800)));
+  const maxTokens = Math.max(32, Math.min(8192, Math.floor(input.maxTokens ?? 800)));
   const reserved = estimateReservation(input.messages, maxTokens);
 
   const { data: reservation, error: reserveError } = await supabase.rpc('butler_reserve_budget', {

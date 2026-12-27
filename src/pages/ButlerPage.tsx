@@ -436,7 +436,7 @@ return (
                 <h1 className="font-extrabold md:text-lg tracking-tight truncate">大肥鱼 · AI 学习第二大脑</h1>
                 <span title={cloudError || undefined} className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${cloudMode ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-warmYellow/60 text-amber-800 border-amber-200'}`}>{cloudMode ? '云端已连接' : '本地演示'}</span>
               </div>
-              <p className="text-[11px] md:text-xs text-textLight truncate">法语笔译理论与实践 · 人格、记忆、B 站只读节点与受控预算</p>
+              <p className="text-[11px] md:text-xs text-textLight truncate">高级法语期末考试 · B4L4 词汇 · 综合教程4 · 人格、记忆与受控预算</p>
             </div>
           </div>
           <div className="flex items-center gap-2">

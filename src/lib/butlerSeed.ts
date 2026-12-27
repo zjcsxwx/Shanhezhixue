@@ -150,8 +150,8 @@ const events: ButlerEvent[] = [
     id: 'evt-seed-1',
     at: isoMinutesAgo(76),
     kind: 'plan',
-    title: '生成今日法语笔译学习计划',
-    detail: '目标：每天 40 分钟；重点顺序为汉译法时态巩固、法译汉长句拆解、翻译赏析证据表达。',
+    title: '生成今日高级法语期末复习计划',
+    detail: '目标：每天 40 分钟；重点顺序为 B4L4 词汇与复合名词复数、ne 赘否辨析、先将来时、课后汉译法句。',
     status: 'ok',
     runId: 'run-demo-morning',
   },
@@ -209,7 +209,7 @@ const messages: ButlerMessage[] = [
     id: 'msg-seed-1',
     role: 'assistant',
     content:
-      '主人早安，本肥鱼把今天的法语笔译学习包摆好啦。先做汉译法的一句热身，再看 12 分钟的法译汉拆句，最后用一题赏析练证据意识。想改计划、查 token 或暂停自动任务，直接在这里说就行。',
+      '主人早安，本肥鱼把今天的高级法语期末复习包摆好啦。先刷 10 道复合名词复数，再做 10 道 ne 赘否辨析，最后用课后汉译法句练句型结构。想改计划、查 token 或暂停自动任务，直接在这里说就行。',
     at: isoMinutesAgo(67),
   },
 ];
@@ -220,10 +220,10 @@ export function createInitialButlerState(): ButlerState {
     version: 1,
     persona,
     goal: {
-      title: '法语笔译理论与实践考试',
+      title: '高级法语期末考试',
       examDate: exam,
       dailyMinutes: 40,
-      currentLevel: '法语专业在读，希望系统巩固三模块',
+      currentLevel: '法语专业在读，备考高级法语期末考试',
     },
     onlyModule: null,
     paused: false,
@@ -318,7 +318,7 @@ export function createInitialButlerState(): ButlerState {
     messages,
     practice: {
       date: today(),
-      title: '今日三模块小练 · 法语笔译',
+      title: '今日小练 · 高级法语期末',
       questions,
       attempts: {},
       submitted: false,

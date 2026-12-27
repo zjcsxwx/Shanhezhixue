@@ -9,7 +9,7 @@ import {
 } from '../../src/lib/butlerEngine.ts';
 
 const state = createInitialButlerState();
-assert.equal(state.goal.title, '法语笔译理论与实践考试');
+assert.equal(state.goal.title, '高级法语期末考试');
 assert.equal(state.resources.length, 4);
 assert.ok(state.practice.questions.some((q) => q.module === 'fr_zh'));
 assert.ok(state.practice.questions.some((q) => q.module === 'zh_fr'));

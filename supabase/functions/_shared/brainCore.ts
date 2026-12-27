@@ -34,7 +34,7 @@ export function normalizePlanItems(input: unknown, limit = 24): PlanItemDraft[] 
 
 const TEMPLATES: Record<'owner' | 'autonomous', string[]> = {
   owner: ['明确本周要解决的一个具体问题', '精读一份材料并写下自己的判断与证据', '用法译汉检验一处理解偏差', '用汉译法复用一条表达策略', '复盘错题并用自己的话重写判据'],
-  autonomous: ['扫描近期学习记录，定位最薄弱的一个环节', '检索并筛选一份适合当前水平的法语笔译资料', '对资料做证据分级摘要并生成迁移练习', '检查练习失分模式，更新待巩固信号', '复盘本轮方法是否改善，冻结有效策略并记录修订'],
+  autonomous: ['扫描近期学习记录，定位最薄弱的一个环节', '检索并筛选一份适合高级法语期末复习的资料', '对资料做证据分级摘要并生成迁移练习', '检查练习失分模式，更新待巩固信号', '复盘本轮方法是否改善，冻结有效策略并记录修订'],
 };
 
 export function planTemplate(planType: 'owner' | 'autonomous', goal = ''): PlanItemDraft[] {

@@ -16,7 +16,7 @@ import { buildStyleGuide, classifyKnowledgePoint } from '../_shared/learningLoop
 import { deriveAutonomousTasks, deriveStudyTasks, nudgeSummary } from '../_shared/studyTasks.ts';
 import { sanitizeLearningCards } from '../_shared/learningCards.ts';
 
-const DEFAULT_GOAL = { title: '法语笔译理论与实践考试', examDate: '', dailyMinutes: 40, currentLevel: '法语专业在读' };
+const DEFAULT_GOAL = { title: '高级法语期末考试', examDate: '', dailyMinutes: 40, currentLevel: '法语专业在读，备考高级法语期末考试' };
 const MODULE_WORDS: Record<string, string> = { 法译汉: 'fr_zh', 汉译法: 'zh_fr', 翻译赏析: 'appreciation', 赏析: 'appreciation', 基础巩固: 'foundation' };
 
 function fmt(n: number): string {

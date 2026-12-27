@@ -21,6 +21,46 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-27 备考目标切换为高级法语期末考试：345页教材入库、57题全真模拟卷与离线冲刺工作台
+
+**提交**：`待提交` ｜ **类型**：新增
+
+#### 问题或背景
+
+- 用户将备考目标由「法语笔译理论与实践考试」更新为「高级法语期末考试」，指定题型文档《高法期末考试复习题型.docx》与参考教材《法语综合教程4（第二版）学生用书.pdf》。
+- 题型文档：复合名词复数10题10分、选词填空5题5分、Ne（赘或否）10题10分、时态填空10题10分（必考先将来时）、法译汉10句20分、汉译法10句20分（第三册第8课到第四册第3课课后句、对应句型结构）、阅读2篇25分，合计100分。
+- Supabase 项目数据面（REST/Auth/Functions/Storage）当前对所有请求返回 402 `exceed_egress_quota`；但 Management API 与 CLI `db query` 可用，因此云端数据通过直连 SQL 更新、函数通过 CLI 部署，前端增加本地离线冲刺模式保证页面可用。
+
+#### 变更内容
+
+- 新增 [高级法语期末题库](src/lib/gaofaExamPack.ts)（57题：客观35题+主观65分）与 [本地判分](src/lib/gaofaGrading.ts)（选择/填空 `acceptedAnswers`，大小写/重音/冠词包容）；新增 [离线冲刺工作台](src/components/GaofaOfflineExam.tsx)（客观题自动判分、主观题参考对照自评、localStorage 草稿与交卷）。
+- `ExamStudio`：首选模板改为「高级法语期末 · 100分」，默认 title/examType/120分钟/蓝图切换；推荐与三方案仅针对高级法语试卷；云端不可用时回退离线冲刺；`PaperView` 支持 `answerMode=fill` 单行填空；`examCloud.ExamQuestion` 增 `answerMode/acceptedAnswers/wordBank/hint`。
+- 文案与种子：`ButlerPage` 头部、`butlerSeed` 目标/计划/小练、`BrainWorkspace` 默认计划名、`butler-core DEFAULT_GOAL`、`dafeiyuPersona` 兜底目标同步为高级法语期末；`learningCore` 每日小练提示词改为读取当前 goal。
+- `exam-core`：`DEFAULT_BLUEPRINT` 改为7类57题100分；`examCore.ts` 蓝图总量上限40→80、校验上限48→80，`validateExamPayload` 支持客观填空 `answer_mode=fill + accepted_answers`，`gradeObjective` 增加规范化填空题判分；出卷提示词改为高级法语期末七类题型规则，试卷生成 `maxTokens` 8192/超时118s，题量>30跳过高成本补题；`modelGateway` maxTokens 上限4096→8192；相关提示词由笔译口径改为法语/高级法语口径。
+- 云端真实数据（SQL 直写，幂等脚本见工作区 `_exam_update_20261227/gaofa_seed.sql`）：`butler_settings.goal.title=高级法语期末考试`、currentLevel 同步；新教材《教材 · 法语综合教程4（第二版）学生用书》入库 `butler_corpus_documents`（knowledge/active，345页、646,844字符含页标记）并写 `butler_textbook_pages` 345行（342行非空，prep=unprepared、test=untested）；旧7份笔译知识教材与2张draft计划置 archived（保留历史）；新教材登记资源；新模拟卷《高级法语期末考试 · 全真模拟卷（B4L4 词汇 + 综合教程4 L1–L4）》写入 `butler_exam_papers`（exam_type=高级法语期末考试、120分钟、57题、100分、ready、10知识点）；写 `butler_events` 审计。
+- 新增 [高级法语期末考试说明](docs/GAOFA_FINAL_EXAM.md)，记录真源页码、题型、边界与阻断。
+
+#### 证据与边界
+
+- 教材 PDF 345页（3页无文字层），PDF页=printed页+13；L1–L3课后汉译法真实原句共32句，模拟卷取10句；题量/分值逐项与 docx 对齐（57题、100分）。
+- 第三册第8–14课 PDF 未收到，汉译法只覆盖第四册L1–L3，未编造；阅读2篇为原创练习短文（非教材原文）；参考译文为练习用译文；先将来时第7题取自教材 p.311，其余按考纲编写。
+- Supabase 数据面402阻断真实云端 bootstrap/generate/submit E2E；教材逐页模型准备（prep）因模型网关在受限 Edge 内暂未生成，未伪造 prepared/mastery。
+
+#### 验证
+
+- 题库+判分 Node/esbuild 断言：7类题数/分值=57题100分；35客观全对=35/35；变体接受；空答0/35；故意3错=32/35。PASS。
+- `examCore` 断言：7类蓝图解析（57题）、`accepted_answers` 验证、填空判对/错答反馈、主观 ungraded。PASS。
+- `npm run test:butler`：15组自测全部通过（更新 `selftest.mjs` 默认目标断言），exit 0。
+- `npm run typecheck`：仅仓库既有错误（25处，含 ExamStudio 既有 `grades`、BrainWorkspace、TeachingRecorder 等），新增文件无类型错误。
+- `npm run build` 成功（TEMP 指向工作区临时目录绕过系统临时目录清理失败）；无头 Edge 实测 `vite preview`：点击「备考工作台」渲染全真模拟卷、输入 `les passeports` 后计数1/57、交卷显示「已交卷 · 客观题 1/35」与解析、输入框禁用、localStorage 写入。PASS。
+- `exam-core` v66、`butler-core` v73 已部署 ACTIVE；云端 SQL 回读：goal=高级法语期末考试，教材 active 345页，paper=ready 57题100分。
+
+#### 回滚方式
+
+`git revert <本次提交>`（云端数据为新增/归档，不随 revert 删除；如需恢复旧目标：SQL 更新 `butler_settings.goal.title` 回「法语笔译理论与实践考试」，旧教材/计划 `archived→active/draft`，新 paper/教材可置 archived）。
+
+---
+
 ### 2026-12-22 规则修复后恢复真实大创任务：按已确认题目收藏16条、评论3条、请教私信1条并持续只读检索
 
 **提交**：`3a9a126` ｜ **类型**：新增
