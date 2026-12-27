@@ -396,14 +396,14 @@ async function loadBrainWorkspace(admin: SupabaseClient, ownerId: string) {
     admin.from('butler_settings').select('persona,goal').eq('owner_id', ownerId).maybeSingle(),
     admin.from('butler_memories').select('id,type,label,detail,source,confidence,locked,tier,strength,reinforcement_count,last_reinforced_at,created_at,updated_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(160),
     admin.from('butler_profile_signals').select('id,kind,label,detail,confidence,confirmed,updated_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
-    admin.from('butler_corpus_documents').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
+    admin.from('butler_corpus_documents').select('id,title,kind,tags,layer,source_name,metadata,status,updated_at,created_at').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(80),
     admin.from('butler_plans').select('*').eq('owner_id', ownerId).order('updated_at', { ascending: false }).limit(40),
     admin.from('butler_plan_items').select('*').eq('owner_id', ownerId).order('position', { ascending: true }).limit(500),
     admin.from('butler_plan_revisions').select('id,plan_id,version,reason,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
     admin.from('butler_plan_runs').select('id,plan_id,run_no,actor,action,summary,status,created_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(100),
     admin.from('butler_plan_choices').select('id,plan_id,item_id,prompt,options,reason,status,selected_index,created_at,resolved_at').eq('owner_id', ownerId).order('created_at', { ascending: false }).limit(80),
   ]);
-  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], signals: signals.data ?? [], corpus: corpus.data ?? [], plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], choices: choices.data ?? [], serverTime: new Date().toISOString() };
+  return { persona: normalizePersona(settings.data?.persona), goal: settings.data?.goal ?? DEFAULT_GOAL, memories: memories.data ?? [], signals: signals.data ?? [], corpus: (corpus.data ?? []).map((c: any) => ({ ...c, content: '' })), plans: plans.data ?? [], items: items.data ?? [], revisions: revisions.data ?? [], runs: runs.data ?? [], choices: choices.data ?? [], serverTime: new Date().toISOString() };
 }
 
 async function savePlanRevision(admin: SupabaseClient, ownerId: string, plan: any, items: any[], reason: string) {
@@ -842,6 +842,12 @@ if (action === 'bootstrap') {
       if (error) throw new Error(error.message);
       if (next.promoted) await addEvent(admin, ownerId, { kind: 'memory', title: `记忆进化：${TIER_LABEL[from]} → ${TIER_LABEL[next.tier]}`, detail: `「${old.label}」经过 ${Number(old.reinforcement_count ?? 0) + 1} 次强化，强度 ${next.strength.toFixed(2)}。${next.tier === 'foundation' ? '已沉淀为锁定底层记忆。' : ''}` });
       return json(req, { ok: true, data: { memory: data, from, to: next.tier, promoted: next.promoted } });
+    }
+    if (action === 'corpus_get') {
+      const id = String(body.id ?? ''); if (!id) return json(req, { ok: false, error: 'missing_corpus_id' }, 400);
+      const { data, error } = await admin.from('butler_corpus_documents').select('*').eq('id', id).eq('owner_id', ownerId).maybeSingle();
+      if (error || !data) return json(req, { ok: false, error: 'corpus_not_found' }, error ? 500 : 404);
+      return json(req, { ok: true, data });
     }
     if (action === 'corpus_save') {
       const id = String(body.id ?? ''); const title = String(body.title ?? '').trim().slice(0, 160); const content = String(body.content ?? '').trim().slice(0, 80000);

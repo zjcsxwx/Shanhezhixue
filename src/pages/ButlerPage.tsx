@@ -693,7 +693,7 @@ return (
             </div>
           )}
 
-          <div className={tab === 'brain' ? 'block' : 'hidden'}><BrainWorkspace cloudMode={cloudMode} /></div>
+          {tab === 'brain' && <div><BrainWorkspace cloudMode={cloudMode} /></div>}
 
           {tab === 'memory' && (
             <div className="animate-fade-in space-y-5">

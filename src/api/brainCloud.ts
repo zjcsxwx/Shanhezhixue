@@ -12,6 +12,7 @@ export const brainBootstrapCloud = () => invoke<BrainSnapshot>('brain_bootstrap'
 export const memorySaveCloud = (input: Record<string, unknown>) => invoke<BrainMemory>('memory_save', input);
 export const memoryReinforceCloud = (id: string) => invoke<{ memory: BrainMemory; from: string; to: string; promoted: boolean }>('memory_reinforce', { id });
 export const corpusSaveCloud = (input: Record<string, unknown>) => invoke<CorpusDoc>('corpus_save', input);
+export const corpusGetCloud = (id: string) => invoke<CorpusDoc>('corpus_get', { id });
 export const corpusDeleteCloud = (id: string) => invoke('corpus_delete', { id });
 export const planGenerateCloud = (input: { title: string; goal: string; planType: string }) => invoke<{ items: { title: string; detail: string; status?: string }[]; source: string }>('plan_generate', input);
 export const planSaveCloud = (input: Record<string, unknown>) => invoke<Plan>('plan_save', input);

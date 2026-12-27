@@ -21,6 +21,34 @@
 
 > 下一次改代码时，把内容写在这里；提交时改成 `## [YYYY-MM-DD] 标题` 并补上 commit hash。
 
+### 2026-12-27 修复 Supabase Egress 超额主因：脑图轮询不再返回全量语料正文
+
+**提交**：`待提交` ｜ **类型**：修复
+
+#### 问题或背景
+
+- Supabase Free 套餐 Egress 用量 24.702 / 5 GB（494%），数据面返回 402 `exceed_egress_quota`。Storage 0.537 GB（全部为 `course_media` 93 个视频，513.9 MB），数据库仅 34.68 MB。
+- 代码审计确认：`BrainWorkspace` 被 `ButlerPage` 用 CSS `hidden` 常驻挂载，每 5 秒调用 `brain_bootstrap`；`loadBrainWorkspace` 对 `butler_corpus_documents` `select('*')` 并返回全部文档 `content`。实测 55 份语料 content 1,448.7 KB，元数据仅 19.8 KB；页面打开 1 小时仅此路径约 1.0 GB，与 12 月 21–27 日 24.7 GB 量级吻合。另 `ButlerPage` conductor 每 90 秒也会调用同接口。
+
+#### 变更内容
+
+- 后端 `butler-core`：`loadBrainWorkspace` 语料查询改为元数据字段，返回前 `content:''`；新增 `corpus_get` action，按 `id+owner` 单份读取全文。
+- 前端 `brainCloud.ts` 新增 `corpusGetCloud`；`BrainWorkspace.openCorpus` 改为异步按需取全文；bootstrap 轮询从 5 秒改为 30 秒且仅 `document.visibilityState==='visible'`；同步标签改为「每 30 秒同步 · 正文按需加载」；检查器无 content 时显示按需加载提示。
+- `ButlerPage` 的 `BrainWorkspace` 改为仅 `tab==='brain'` 时挂载，离开即卸载停止轮询/自主 tick；默认计划目标兜底更新为「高级法语期末考试」。
+- 新增 [Supabase Egress 事故与止血说明](docs/SUPABASE_EGRESS_FIX.md)，包含根因、修复、三种恢复方案与 Storage 视频迁移建议。
+
+#### 验证
+
+- esbuild 打包 `butler-core` 通过，已重新部署 ACTIVE；`npm run test:butler` 15 组全部通过；`npm run build` 成功（TEMP 指向工作区临时目录）。
+- 数据库侧复核：语料 content 1,448.7 KB → bootstrap 仅元数据约 19.8 KB（约 −98.6%）；轮询 5s→30s 再降 6 倍，且只在脑图标签页可见时发生。
+- 数据面仍因 402 无法在浏览器 Network 面板实测云端响应体；离线冲刺页面可用。
+
+#### 回滚方式
+
+`git revert <本次提交>`（云函数需再 `supabase functions deploy butler-core --use-api`）。
+
+---
+
 ### 2026-12-27 备考目标切换为高级法语期末考试：345页教材入库、57题全真模拟卷与离线冲刺工作台
 
 **提交**：`52d0c6c5` ｜ **类型**：新增
