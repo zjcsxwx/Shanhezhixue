@@ -29,7 +29,7 @@
 ## 四、现在怎么办（按优先级）
 
 ### 方案 1：升级 Supabase Pro（最快恢复云服务）
-- 后台 `Upgrade` 到 Pro：按 Supabase 公开定价常见为 $25/月起，含约 100 GB Egress（以结账页实际报价为准）。本周期 24.7 GB 在 100 GB 内，项目会解除 402，现有数据/登录/Edge Functions 全部保留。
+- 后台 `Upgrade` 到 Pro：按 Supabase 公开定价（[Pricing & Fees](https://supabase.com/pricing)）为 $25/月起，含 250 GB Egress（2026 年页面口径，以结账页实际报价为准）。本周期 24.7 GB 远低于 250 GB，升级后项目会解除 402，现有数据/登录/Edge Functions 全部保留。
 - 适合：马上要交作业/上课、多人使用、不想折腾迁移。升级前先确认没有开启不合理的 spend cap；升级后本周观察 Egress 曲线，若仍快速增长再查 Storage 视频流量。
 - 不建议：在 Free 下反复找「删数据恢复」；已经产生的 19.7 GB 超额不会因删文件追回，且 Free 的 spend cap 不能靠删数据解除硬限制。
 
